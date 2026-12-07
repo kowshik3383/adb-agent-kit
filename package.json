@@ -1,0 +1,14 @@
+{
+  "name": "adb-agent-kit",
+  "version": "0.1.0",
+  "description": "Fast, human-like Android UI testing over ADB for AI agents and scripts. Zero dependencies. Ships an MCP server and a JS API.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js", "./mcp": "./src/mcp.js" },
+  "bin": { "adb-agent-mcp": "bin/adb-agent-mcp.js" },
+  "files": ["src", "bin", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test" },
+  "keywords": ["adb", "android", "testing", "mcp", "ai-agent", "ui-automation"],
+  "license": "MIT"
+}
