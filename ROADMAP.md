@@ -1,6 +1,13 @@
 # Roadmap
 
-Prioritized by real-device impact, with the current state after v0.2.0. No dates; reorder as user feedback arrives.
+Prioritized by real-device impact, with the current state after v0.2.1. No dates; reorder as user feedback arrives.
+
+## Recently completed
+
+- [x] Replay hard-fails on ambiguous selector matches instead of tapping the first match.
+- [x] Scaled-coordinate replay fallback is opt-in (`allowCoordinates:true`).
+- [x] `findMatches` + `AmbiguousSelectorError` exposed for callers.
+- [x] GitHub Actions test matrix across supported Node versions.
 
 ## P0 — robustness of the fast path
 

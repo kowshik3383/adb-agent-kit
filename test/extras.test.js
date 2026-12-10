@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startMockAdb, tree } from './mock-adb.js';
-import { parseHierarchy, diffSnapshots } from '../src/ui.js';
+import { parseHierarchy, diffSnapshots, findMatches, findNode } from '../src/ui.js';
 import { percentile, summarize } from '../src/metrics.js';
 import { Device } from '../src/device.js';
 import { ShellSession } from '../src/protocol.js';
@@ -56,18 +56,67 @@ test('record then replay heals a renamed target by id', async () => {
   } finally { fs.rmSync(file, { force: true }); await d.close(); await m.close(); }
 });
 
-test('replay falls back to scaled coordinates', async () => {
+test('replay refuses scaled coordinates unless explicitly enabled', async () => {
   let i = 0;
   const screens = [[{ text: 'Something else', bounds: [0, 0, 100, 100] }]];
   const m = await startMockAdb({ handler: (c) => (c.startsWith('uiautomator dump') ? tree(screens[Math.min(i++, screens.length - 1)]) : '') });
   const d = await Device.connect({ host: m.addr.host, port: m.addr.port, backend: 'shell' });
   const rec = { version: 1, screen: { w: 1080, h: 2400 }, steps: [{ action: 'tap', text: 'Save', target: { id: 'com.demo:id/save', text: 'Save', desc: '', at: { x: 540, y: 1800 }, screen: { w: 1080, h: 2400 }, kind: 'main' } }] };
   try {
-    const r = await replaySteps(d, rec);
+    const refused = await replaySteps(d, rec);
+    assert.equal(refused.ok, false);
+    assert.match(refused.results[0].error, /coordinate fallback is disabled/);
+    assert.ok(!m.log.some((c) => c.startsWith('input tap')));
+    const r = await replaySteps(d, rec, { allowCoordinates: true });
     assert.equal(r.ok, true);
     assert.equal(r.healed[0].method, 'coordinates');
     assert.ok(m.log.includes('input tap 540 1800'));
   } finally { await d.close(); await m.close(); }
+});
+
+test('replay hard-fails when a selector matches multiple elements', async () => {
+  const m = await startMockAdb({
+    handler: (c) => (c.startsWith('uiautomator dump') ? tree([
+      { text: 'Delete', id: 'com.demo:id/delete_a', clickable: true, bounds: [0, 100, 300, 200] },
+      { text: 'Delete', id: 'com.demo:id/delete_b', clickable: true, bounds: [0, 300, 300, 400] },
+    ]) : ''),
+  });
+  const d = await Device.connect({ host: m.addr.host, port: m.addr.port, backend: 'shell' });
+  const rec = { version: 1, screen: { w: 720, h: 1640 }, steps: [{ action: 'tap', text: 'Delete', target: { id: 'com.demo:id/old', text: 'Delete', desc: '', at: { x: 150, y: 150 }, screen: { w: 720, h: 1640 }, kind: 'main' } }] };
+  try {
+    const r = await replaySteps(d, rec);
+    assert.equal(r.ok, false);
+    assert.equal(r.results[0].code, 'AMBIGUOUS_SELECTOR');
+    assert.match(r.results[0].error, /ambiguous selector/);
+    assert.ok(!m.log.some((c) => c.startsWith('input tap')));
+  } finally { await d.close(); await m.close(); }
+});
+
+test('replay never executes an ambiguous original selector, but can heal through a unique target id', async () => {
+  const m = await startMockAdb({
+    handler: (c) => (c.startsWith('uiautomator dump') ? tree([
+      { text: 'Delete', id: 'com.demo:id/delete_a', clickable: true, bounds: [0, 100, 300, 200] },
+      { text: 'Delete', id: 'com.demo:id/delete_b', clickable: true, bounds: [300, 100, 600, 200] },
+    ]) : ''),
+  });
+  const d = await Device.connect({ host: m.addr.host, port: m.addr.port, backend: 'shell' });
+  const rec = { version: 1, screen: { w: 720, h: 1640 }, steps: [{ action: 'tap', text: 'Delete', target: { id: 'com.demo:id/delete_b', text: 'Delete', desc: '', at: { x: 450, y: 150 }, screen: { w: 720, h: 1640 }, kind: 'main' } }] };
+  try {
+    const r = await replaySteps(d, rec);
+    assert.equal(r.ok, true);
+    assert.equal(r.healed[0].method, 'selector');
+    assert.deepEqual(r.healed[0].selector, { id: 'com.demo:id/delete_b' });
+    assert.ok(m.log.includes('input tap 450 150'));
+  } finally { await d.close(); await m.close(); }
+});
+
+test('findMatches exposes all candidates while findNode remains index-compatible', () => {
+  const items = [
+    { text: 'Add', id: 'a', desc: '', enabled: true, cx: 1, cy: 1, cls: '', bounds: { x1: 0, y1: 0, x2: 1, y2: 1 } },
+    { text: 'Add', id: 'b', desc: '', enabled: true, cx: 2, cy: 2, cls: '', bounds: { x1: 0, y1: 0, x2: 1, y2: 1 } },
+  ];
+  assert.equal(findMatches(items, 'Add').length, 2);
+  assert.equal(findMatches(items, { text: 'Add', index: 1 })[1].id, 'b');
 });
 
 test('pool hands out free devices and rejects double booking', () => {

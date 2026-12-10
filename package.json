@@ -1,6 +1,6 @@
 {
   "name": "adb-agent-kit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Fast, human-like Android UI testing over ADB for AI agents and scripts. Zero dependencies. Persistent shell + optional on-device UiAutomator server, MCP and JS APIs.",
   "type": "module",
   "main": "src/index.js",
@@ -12,13 +12,37 @@
     "./replay": "./src/replay.js",
     "./pool": "./src/pool.js"
   },
-  "bin": { "adb-agent-mcp": "bin/adb-agent-mcp.js" },
-  "files": ["src", "bin", "assets", "bench", "android-server/src", "android-server/stubs", "android-server/build.ps1", "README.md", "ROADMAP.md", "LICENSE"],
-  "engines": { "node": ">=18" },
+  "bin": {
+    "adb-agent-mcp": "bin/adb-agent-mcp.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "assets",
+    "bench",
+    "android-server/src",
+    "android-server/stubs",
+    "android-server/build.ps1",
+    "README.md",
+    "ROADMAP.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "node --test",
     "bench": "node bench/bench.js"
   },
-  "keywords": ["adb", "android", "testing", "mcp", "ai-agent", "ui-automation", "uiautomator", "self-healing"],
+  "keywords": [
+    "adb",
+    "android",
+    "testing",
+    "mcp",
+    "ai-agent",
+    "ui-automation",
+    "uiautomator",
+    "self-healing"
+  ],
   "license": "MIT"
 }

@@ -18,8 +18,10 @@ test('MCP server: initialize, list tools, act, snapshot, error evidence', async 
   assert.equal(init.result.serverInfo.name, 'adb-agent-kit');
   p.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 
-  const tools = (await rpc('tools/list')).result.tools.map((t) => t.name);
+  const listed = (await rpc('tools/list')).result.tools;
+  const tools = listed.map((t) => t.name);
   assert.deepEqual(tools, ['list_devices', 'snapshot', 'act', 'screenshot', 'device_info', 'controls', 'record', 'replay']);
+  assert.equal(listed.find((t) => t.name === 'replay').inputSchema.properties.allowCoordinates.type, 'boolean');
 
   const snap = (await rpc('tools/call', { name: 'snapshot', arguments: {} })).result;
   assert.match(snap.content[0].text, /button "Log 2 activities" #log_btn \{tap\} @540,1800/);

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runStep } from './steps.js';
-import { findNode, describe } from './ui.js';
+import { findNode, findMatches, describe, AmbiguousSelectorError } from './ui.js';
 
 const SEL = ['text', 'textContains', 'id', 'desc', 'index'];
 const MUTATING = new Set(['tap', 'double_tap', 'long_press', 'type', 'key', 'scroll', 'swipe', 'launch', 'open_url', 'clear', 'grant', 'revoke', 'controls', 'animations']);
@@ -88,24 +88,46 @@ function selectorCandidates(target) {
   return out;
 }
 
-function healAim(step, target, snap, recScreen) {
+function uniqueMatch(items, sel) {
+  const matches = findMatches(items, sel);
+  if (!matches.length) return { node: null };
+  if (sel && sel.index != null) {
+    if (!matches[sel.index]) return { error: new Error(`selector index ${sel.index} is out of range (${matches.length} matches)`) };
+    return { node: matches[sel.index] };
+  }
+  if (matches.length > 1) return { error: new AmbiguousSelectorError(sel, matches) };
+  return { node: matches[0] };
+}
+
+function healAim(step, target, snap, recScreen, { allowCoordinates = false } = {}) {
   const kind = target.kind || 'main';
   const original = kind === 'into'
     ? (typeof step.into === 'string' ? { text: step.into } : selectorOf(step.into))
     : selectorOf(step);
-  if (original && findNode(snap.items, original)) return null;
-  for (const candidate of selectorCandidates(target)) {
-    const node = findNode(snap.items, candidate);
-    if (node) { clearAim(step, kind); applyAim(step, kind, candidate); return { method: 'selector', selector: candidate, matched: describe(node) }; }
+  let ambiguous = null;
+  if (original) {
+    const found = uniqueMatch(snap.items, original);
+    if (found.error) ambiguous = found.error;
+    else if (found.node) return null;
   }
-  if (target.at && recScreen?.w && snap.screen.w) {
+  for (const candidate of selectorCandidates(target)) {
+    const found = uniqueMatch(snap.items, candidate);
+    if (found.error) { ambiguous ||= found.error; continue; }
+    if (found.node) {
+      clearAim(step, kind);
+      applyAim(step, kind, candidate);
+      return { method: 'selector', selector: candidate, matched: describe(found.node) };
+    }
+  }
+  if (ambiguous) throw ambiguous;
+  if (allowCoordinates && target.at && recScreen?.w && snap.screen.w) {
     const x = Math.round(target.at.x * (snap.screen.w / recScreen.w));
     const y = Math.round(target.at.y * (snap.screen.h / recScreen.h));
     clearAim(step, kind);
     applyAim(step, kind, { x, y });
     return { method: 'coordinates', at: { x, y } };
   }
-  return null;
+  throw new Error('replay target not found; coordinate fallback is disabled (pass allowCoordinates:true to opt in)');
 }
 
 function coordinateAim(step, target, snap, recScreen) {
@@ -118,7 +140,7 @@ function coordinateAim(step, target, snap, recScreen) {
   return true;
 }
 
-export async function replaySteps(device, recording, { heal = true, stopOnError = true } = {}) {
+export async function replaySteps(device, recording, { heal = true, allowCoordinates = false, stopOnError = true } = {}) {
   const rec = typeof recording === 'string' ? JSON.parse(fs.readFileSync(recording, 'utf8')) : recording;
   if (!rec || !Array.isArray(rec.steps)) throw new Error('not a recording: expected { version, steps: [...] }');
   const results = []; const healed = []; let ok = true;
@@ -130,15 +152,22 @@ export async function replaySteps(device, recording, { heal = true, stopOnError 
     let snap = null;
     if (heal && target) {
       snap = await ensureSnapshot(device);
-      const h = healAim(step, target, snap, target.screen || rec.screen);
-      if (h) healed.push({ step: i, action: step.action, ...h });
+      try {
+        const h = healAim(step, target, snap, target.screen || rec.screen, { allowCoordinates });
+        if (h) healed.push({ step: i, action: step.action, ...h });
+      } catch (e) {
+        ok = false;
+        results.push({ step, ok: false, ms: 0, error: e.message, ...(e.code ? { code: e.code } : {}) });
+        if (stopOnError) break;
+        continue;
+      }
     }
     const t0 = Date.now();
     try {
       const detail = await runStep(device, step);
       results.push({ step, ok: true, ms: Date.now() - t0, detail });
     } catch (e) {
-      if (heal && target && !step.x && !step.y && coordinateAim(step, target, snap || await ensureSnapshot(device), target.screen || rec.screen)) {
+      if (heal && allowCoordinates && target && !step.x && !step.y && coordinateAim(step, target, snap || await ensureSnapshot(device), target.screen || rec.screen)) {
         try {
           const detail = await runStep(device, step);
           healed.push({ step: i, action: step.action, method: 'coordinates-retry', at: { x: step.x, y: step.y } });
