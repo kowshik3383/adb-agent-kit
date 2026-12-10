@@ -1,14 +1,23 @@
 import crypto from 'node:crypto';
-import { adbAddress, listDevices, runShell, AdbError } from './protocol.js';
-import { parseHierarchy, isInteresting, compact, pickApp, findNode, describe } from './ui.js';
+import fs from 'node:fs';
+import { adbAddress, listDevices, runShell, AdbError, ShellSession, ShellSessionError } from './protocol.js';
+import { OnDeviceServer } from './server.js';
+import { Metrics } from './metrics.js';
+import { parseHierarchy, isInteresting, compact, pickApp, findNode, describe, diffSnapshots, formatDiff } from './ui.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PKG = /^[A-Za-z0-9._]+$/;
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const need = (re, v, what) => { if (!re.test(v || '')) throw new Error(`invalid ${what}: ${JSON.stringify(v)}`); return v; };
+const xmlOf = (text) => {
+  const i = text.indexOf('<hierarchy');
+  if (i < 0) return '';
+  const j = text.indexOf('</hierarchy>', i);
+  return j < 0 ? text.slice(i) : text.slice(i, j + 12);
+};
 
 const KEYS = { back: 4, home: 3, enter: 66, tab: 61, delete: 67, backspace: 67, search: 84, menu: 82, recents: 187, power: 26,
-  volume_up: 24, volume_down: 25, dpad_up: 19, dpad_down: 20, dpad_left: 21, dpad_right: 22, escape: 111 };
+  volume_up: 24, volume_down: 25, dpad_up: 19, dpad_down: 20, dpad_left: 21, dpad_right: 22, escape: 111, wakeup: 224 };
 
 export class ElementNotFound extends Error {
   constructor(sel, snapshot, gone = false) {
@@ -18,9 +27,16 @@ export class ElementNotFound extends Error {
 }
 
 export class Device {
-  constructor({ serial, addr }) { this.serial = serial; this.addr = addr; this._v2 = true; this._last = null; this.timings = []; }
+  constructor({ serial, addr, persistent = true, backend = 'auto', trace, metrics } = {}) {
+    this.serial = serial; this.addr = addr;
+    this._v2 = true; this._last = null; this.timings = []; this._dumpMode = 'tty';
+    this._persistent = persistent; this._backendPref = backend;
+    this._initPromise = null; this.session = null; this.server = null;
+    this._serverTried = false; this._sessionError = null; this._serverError = null;
+    this.metrics = metrics || new Metrics({ trace });
+  }
 
-  static async connect({ serial, host, port, env } = {}) {
+  static async connect({ serial, host, port, env, ...opts } = {}) {
     const addr = host ? { host, port: port || 5037 } : adbAddress(env || process.env);
     const devs = await listDevices(addr);
     if (serial) {
@@ -33,18 +49,68 @@ export class Device {
       if (online.length > 1) throw new AdbError(`multiple devices connected, pass a serial: ${online.map((x) => x.serial).join(', ')}`);
       serial = online[0].serial;
     }
-    return new Device({ serial, addr });
+    return new Device({ serial, addr, ...opts });
   }
 
-  // ---- low level ----
-  async run(cmd, { timeout } = {}) {
+  // ---- transports ----
+  async _init() {
+    if (this._initPromise) return this._initPromise;
+    this._initPromise = (async () => {
+      if (!this._persistent || this._backendPref === 'shell') return;
+      try {
+        const s = new ShellSession(this.addr, { serial: this.serial });
+        await s.open();
+        this.session = s;
+      } catch (e) { this._sessionError = e; this.session = null; }
+    })();
+    return this._initPromise;
+  }
+
+  async _ensureServer() {
+    if (this._backendPref === 'shell') return false;
+    if (this.server?.ready) return true;
+    if (this._serverTried) return false;
+    await this._init();
+    if (this._backendPref !== 'server' && !this.session) return false;
+    this._serverTried = true;
     const t0 = Date.now();
+    try {
+      const s = new OnDeviceServer(this);
+      await s.ensure();
+      this.server = s;
+      this.metrics.record('server.start', Date.now() - t0);
+      return true;
+    } catch (e) {
+      this._serverError = e; this.server = null;
+      if (this._backendPref === 'server') throw e;
+      return false;
+    }
+  }
+
+  async run(cmd, { timeout } = {}) {
+    await this._init();
+    const t0 = Date.now();
+    if (this.session) {
+      try {
+        const r = await this.session.exec(cmd, { timeout });
+        this._timing(cmd, t0);
+        return { stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8'), code: r.code, raw: r.stdout, via: 'session' };
+      } catch (e) {
+        if (!(e instanceof ShellSessionError)) throw e;
+        this._sessionError = e;
+      }
+    }
     const r = await runShell(this.addr, this.serial, cmd, { timeout, v2: this._v2 });
     if (!r.usedV2) this._v2 = false;
+    this._timing(cmd, t0);
+    return { stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8'), code: r.code, raw: r.stdout, via: r.usedV2 ? 'shell' : 'exec' };
+  }
+
+  _timing(cmd, t0) {
     this.timings.push({ cmd: cmd.slice(0, 60), ms: Date.now() - t0 });
     if (this.timings.length > 200) this.timings.shift();
-    return { stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8'), code: r.code, raw: r.stdout };
   }
+
   async runOk(cmd, what) {
     const r = await this.run(cmd);
     if (r.code) throw new Error(`${what || cmd} failed (exit ${r.code}): ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
@@ -52,30 +118,72 @@ export class Device {
   }
 
   // ---- observe ----
-  async snapshot() {
+  async _dump() {
+    if (this._dumpMode === 'tty') {
+      try {
+        const r = await this.run('uiautomator dump /dev/tty', { timeout: 20000 });
+        const xml = xmlOf(r.stdout);
+        if (xml) return xml;
+      } catch { /* older/newer devices need the file variant */ }
+      this._dumpMode = 'file';
+    }
+    const path = `/data/local/tmp/adbk-${process.pid}.xml`;
+    const r = await this.run(`uiautomator dump ${path} >/dev/null 2>&1; cat ${path} 2>/dev/null; rm -f ${path}`, { timeout: 20000 });
+    const xml = xmlOf(r.stdout);
+    if (!xml) throw new AdbError('uiautomator dump failed: ' + (r.stderr || r.stdout).trim().slice(0, 200));
+    return xml;
+  }
+
+  async snapshot({ diff = false } = {}) {
+    await this._ensureServer();
     const t0 = Date.now();
-    const r = await this.run('uiautomator dump /dev/tty', { timeout: 20000 });
-    if (!r.stdout.includes('<hierarchy')) throw new AdbError('uiautomator dump failed: ' + (r.stderr || r.stdout).trim().slice(0, 200));
-    const nodes = parseHierarchy(r.stdout);
+    let xml = null, via = 'shell';
+    if (this.server) {
+      try { xml = await this.server.snapshotXml(); via = 'server'; }
+      catch (e) { this._serverError = e; this.server = null; }
+    }
+    if (!xml) xml = await this._dump();
+    const nodes = parseHierarchy(xml);
     const root = nodes[0];
     const screen = root ? { w: root.bounds.x2, h: root.bounds.y2 } : { w: 0, h: 0 };
     const items = nodes.filter((n) => isInteresting(n, screen)).map((n, ref) => ({ ...n, ref }));
     const app = pickApp(nodes);
     const hash = crypto.createHash('sha1').update(items.map((n) => `${n.cls}|${n.text}|${n.desc}|${n.id}|${n.cx},${n.cy}|${n.checked}`).join('\n')).digest('hex');
-    const snap = { items, screen, app, hash, text: compact(items, screen, app), ms: Date.now() - t0, at: Date.now() };
+    const prev = this._last;
+    const ms = Date.now() - t0;
+    const snap = { items, screen, app, hash, text: compact(items, screen, app), ms, via, at: Date.now() };
+    if (diff) snap.diff = diffSnapshots(prev, snap);
+    this.metrics.record('snapshot', ms, { via });
     this._last = snap;
     return snap;
   }
 
-  async screenshot() {
-    const r = await this.run('screencap -p', { timeout: 20000 });
-    const png = r.raw;
-    if (png.length < 8 || png.readUInt32BE(0) !== 0x89504e47) throw new AdbError('screencap did not return a PNG');
-    return png;
+  async observe() { return this.snapshot({ diff: true }); }
+
+  async screenshot(opts = {}) {
+    await this._ensureServer();
+    const format = opts.format || 'png';
+    const t0 = Date.now();
+    let buf;
+    if (this.server) {
+      buf = await this.server.screenshot({ ...opts, format });
+      const magic = buf.readUInt32BE(0);
+      if (format === 'png' ? magic !== 0x89504e47 : buf[0] !== 0xff) throw new AdbError(`screenshot is not ${format.toUpperCase()}`);
+    } else {
+      const r = await runShell(this.addr, this.serial, 'screencap -p', { timeout: 20000, v2: this._v2 });
+      if (!r.usedV2) this._v2 = false;
+      buf = r.stdout;
+      if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) throw new AdbError('screencap did not return a PNG');
+    }
+    this.metrics.record('screenshot', Date.now() - t0, { via: this.server ? 'server' : 'shell', format, bytes: buf.length });
+    if (opts.path) { fs.writeFileSync(opts.path, buf); return buf; }
+    return buf;
   }
 
   async screenSize() {
     if (this._last?.screen.w) return this._last.screen;
+    await this._ensureServer();
+    if (this.server) { const s = await this.server.size(); if (s?.w) return s; }
     const r = await this.run('wm size');
     const m = [...r.stdout.matchAll(/(\d+)x(\d+)/g)].pop();
     if (!m) throw new AdbError('could not read screen size');
@@ -102,6 +210,7 @@ export class Device {
       if (snap.hash === prev) { if (Date.now() - since >= stableMs) { snap.settled = true; return snap; } }
       else { prev = snap.hash; since = Date.now(); }
       if (Date.now() >= end) { snap.settled = false; return snap; }
+      await sleep(40);
     }
   }
 
@@ -118,28 +227,58 @@ export class Device {
   // ---- act ----
   async tap(sel, o = {}) {
     const n = await this._resolve(sel, o);
-    await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');
-    const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 120 });
-    return { tapped: n.ref != null ? describe(n) : n.desc, settled: snap ? snap.settled : undefined };
+    await this._ensureServer();
+    if (this.server) await this.server.tap(n.cx, n.cy);
+    else await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');
+    const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
+    return { tapped: n.ref != null ? describe(n) : n.desc, settled: snap ? snap.settled : undefined, via: this.server ? 'server' : 'shell' };
   }
 
-  async type(value, { into, submit = false, timeout } = {}) {
-    if (/[^\x20-\x7e]/.test(value)) throw new Error('type(): only printable ASCII is supported by `input text` (non-ASCII needs an on-device keyboard; on the roadmap)');
-    if (into != null) await this.tap(into, { settle: false, timeout });
-    await this.runOk(`input text ${q(value.replace(/ /g, '%s'))}`, 'type');
+  async doubleTap(sel, o = {}) {
+    const n = await this._resolve(sel, o);
+    await this._ensureServer();
+    if (this.server) await this.server.doubleTap(n.cx, n.cy);
+    else { await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap'); await sleep(90); await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap'); }
+    const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
+    return { doubleTapped: describe(n), settled: snap ? snap.settled : undefined };
+  }
+
+  async longPress(sel, o = {}) {
+    const n = await this._resolve(sel, o);
+    const ms = o.ms ?? 700;
+    await this._ensureServer();
+    if (this.server) await this.server.longPress(n.cx, n.cy, ms);
+    else await this.runOk(`input swipe ${n.cx} ${n.cy} ${n.cx} ${n.cy} ${ms}`, 'long_press');
+    const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
+    return { longPressed: describe(n), settled: snap ? snap.settled : undefined };
+  }
+
+  async type(value, { into, submit = false, timeout, settle = true } = {}) {
+    if (into != null) { await this.tap(into, { settle: false, timeout }); await sleep(80); }
+    await this._ensureServer();
+    if (this.server) await this.server.type(value);
+    else {
+      if (/[^\x20-\x7e]/.test(value)) throw new Error('type(): non-ASCII needs the on-device server (automatic when available) or an ADB keyboard; shell `input text` only supports printable ASCII');
+      await this.runOk(`input text ${q(value.replace(/ /g, '%s'))}`, 'type');
+    }
     if (submit) await this.key('enter');
-    return { typed: value.length + ' chars' };
+    const snap = settle && this.server ? await this.waitIdle({ minDelay: 0, stableMs: 120, timeout: 1200 }) : null;
+    return { typed: value.length + ' chars', via: this.server ? 'server' : 'shell', settled: snap ? snap.settled : undefined };
   }
 
   async key(name) {
     const code = typeof name === 'number' ? name : KEYS[String(name).toLowerCase()] ?? (/^KEYCODE_[A-Z0-9_]+$/.test(name) ? name : null);
     if (code == null) throw new Error(`unknown key ${name}. Known: ${Object.keys(KEYS).join(', ')}`);
-    await this.runOk(`input keyevent ${code}`, 'key');
+    await this._ensureServer();
+    if (this.server) await this.server.key(code);
+    else await this.runOk(`input keyevent ${code}`, 'key');
     return { key: name };
   }
 
   async swipe(x1, y1, x2, y2, ms = 300) {
-    await this.runOk(`input swipe ${[x1, y1, x2, y2, ms].map((v) => Math.round(v)).join(' ')}`, 'swipe');
+    await this._ensureServer();
+    if (this.server) await this.server.swipe(x1, y1, x2, y2, ms);
+    else await this.runOk(`input swipe ${[x1, y1, x2, y2, ms].map((v) => Math.round(v)).join(' ')}`, 'swipe');
     return { swiped: [x1, y1, x2, y2] };
   }
 
@@ -154,23 +293,101 @@ export class Device {
   // ---- app / device state (the bits human testers do before a scenario) ----
   async launch(pkg) {
     need(PKG, pkg, 'package');
-    const r = await this.run(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`);
-    if (!/Events injected: 1/.test(r.stdout)) throw new Error(`could not launch ${pkg}: ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
-    const snap = await this.waitIdle({ minDelay: 200, timeout: 5000 });
+    let component = '';
+    try {
+      const r = await this.run(`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${pkg}`, { timeout: 5000 });
+      component = (r.stdout || '').trim().split('\n').filter(Boolean).pop() || '';
+    } catch { /* older Android: use monkey */ }
+    let started = false;
+    if (component.includes('/')) {
+      try {
+        const r = await this.run(`am start -W -n ${component}`, { timeout: 15000 });
+        started = !/\bError\b|Exception/.test(r.stdout + r.stderr);
+      } catch { /* fall through */ }
+    }
+    if (!started) {
+      const r = await this.run(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`, { timeout: 15000 });
+      if (!/Events injected: 1/.test(r.stdout)) throw new Error(`could not launch ${pkg}: ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
+    }
+    const snap = await this.waitIdle({ minDelay: 100, timeout: 4000 });
     return { launched: pkg, settled: snap.settled };
   }
-  async openUrl(url) { await this.runOk(`am start -a android.intent.action.VIEW -d ${q(url)}`, 'open_url'); return { opened: url }; }
+
+  async openUrl(url) {
+    await this.runOk(`am start -a android.intent.action.VIEW -d ${q(url)}`, 'open_url');
+    return { opened: url };
+  }
+
   async clear(pkg) {
     need(PKG, pkg, 'package');
     const r = await this.run(`pm clear ${pkg}`);
     if (!/Success/.test(r.stdout)) throw new Error(`pm clear ${pkg} failed: ${(r.stderr || r.stdout).trim()}`);
     return { cleared: pkg };
   }
+
   async grant(pkg, perm) { await this.runOk(`pm grant ${need(PKG, pkg, 'package')} ${need(PKG, perm, 'permission')}`, 'grant'); return { granted: perm }; }
   async revoke(pkg, perm) { await this.runOk(`pm revoke ${need(PKG, pkg, 'package')} ${need(PKG, perm, 'permission')}`, 'revoke'); return { revoked: perm }; }
+
   async animations(off = true) {
     const v = off ? 0 : 1;
     await this.runOk(['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'].map((k) => `settings put global ${k} ${v}`).join('; '), 'animations');
     return { animations: off ? 'off' : 'on' };
+  }
+
+  async stayAwake(on = true) {
+    await this.runOk(`svc power stayon ${on ? 'true' : 'false'}`, 'stay_awake');
+    return { stayAwake: !!on };
+  }
+
+  async wake() {
+    await this.runOk('input keyevent 224', 'wake');
+    return { awake: true };
+  }
+
+  async unlock() {
+    await this.runOk('wm dismiss-keyguard', 'unlock');
+    await sleep(150);
+    return { unlocked: true };
+  }
+
+  async orientation(mode) {
+    const r = mode === 'landscape' ? 1 : mode === 'portrait' ? 0 : null;
+    if (r == null) throw new Error(`orientation must be portrait or landscape, got ${mode}`);
+    await this.runOk(`settings put system accelerometer_rotation 0; settings put system user_rotation ${r}`, 'orientation');
+    return { orientation: mode };
+  }
+
+  async immersive(on = true) {
+    await this.runOk(`settings put global policy_control ${on ? 'immersive.full=*' : 'null'}`, 'immersive');
+    return { immersive: !!on };
+  }
+
+  async controls(opts = {}) {
+    const out = {};
+    if (opts.animations != null) out.animations = (await this.animations(opts.animations)).animations;
+    if (opts.stayAwake != null) out.stayAwake = (await this.stayAwake(opts.stayAwake)).stayAwake;
+    if (opts.wake) out.wake = (await this.wake()).awake;
+    if (opts.unlock) out.unlock = (await this.unlock()).unlocked;
+    if (opts.orientation) out.orientation = (await this.orientation(opts.orientation)).orientation;
+    if (opts.immersive != null) out.immersive = (await this.immersive(opts.immersive)).immersive;
+    return out;
+  }
+
+  async deviceInfo() {
+    const r = await this.run('getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; wm size');
+    const lines = r.stdout.split('\n').map((s) => s.trim()).filter(Boolean);
+    const size = [...r.stdout.matchAll(/(\d+)x(\d+)/g)].pop();
+    return {
+      serial: this.serial, manufacturer: lines[0] || '', model: lines[1] || '', android: lines[2] || '', sdk: Number(lines[3]) || null,
+      screen: size ? { w: +size[1], h: +size[2] } : null, backend: this.server ? 'server' : 'shell', persistent: !!this.session,
+      serverError: this._serverError ? String(this._serverError.message).slice(0, 300) : null,
+      sessionError: this._sessionError ? String(this._sessionError.message).slice(0, 300) : null,
+    };
+  }
+
+  async close() {
+    try { await this.server?.close(); } catch { /* best effort */ }
+    try { this.session?.close(); } catch { /* best effort */ }
+    this.server = null; this.session = null;
   }
 }

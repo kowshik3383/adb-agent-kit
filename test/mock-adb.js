@@ -13,8 +13,11 @@ export const tree = (nodes) => `<?xml version='1.0' encoding='UTF-8' standalone=
 
 export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'device' }], handler = () => ({ stdout: '' }), v2 = true } = {}) {
   const log = [];
+  const sockets = new Set();
   const server = net.createServer((sock) => {
+    sockets.add(sock); sock.on('close', () => sockets.delete(sock));
     let buf = Buffer.alloc(0);
+    let interactive = false;
     sock.on('error', () => {});
     sock.on('data', (d) => { buf = Buffer.concat([buf, d]); pump(); });
     const okay = () => sock.write('OKAY');
@@ -23,11 +26,34 @@ export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'de
     const frame = (id, data) => { const h = Buffer.alloc(5); h[0] = id; h.writeUInt32LE(data.length, 1); sock.write(Buffer.concat([h, data])); };
     const norm = (r) => (typeof r === 'string' || Buffer.isBuffer(r) ? { stdout: r } : r || {});
     function pump() {
+      if (interactive) {
+        while (buf.length >= 5) {
+          const len = buf.readUInt32LE(1);
+          if (buf.length < 5 + len) return;
+          const data = buf.subarray(5, 5 + len).toString(); buf = buf.subarray(5 + len);
+          handleInteractive(data);
+        }
+        return;
+      }
       while (buf.length >= 4) {
         const len = parseInt(buf.subarray(0, 4).toString(), 16);
         if (buf.length < 4 + len) return;
         const req = buf.subarray(4, 4 + len).toString(); buf = buf.subarray(4 + len); handle(req);
       }
+    }
+    async function handleInteractive(script) {
+      const b = /'([a-z0-9]+B)'/.exec(script);
+      if (!b) return;
+      const begin = b[1];
+      const end = begin.slice(0, -1) + 'E:';
+      const m = /\(\n([\s\S]*?)\n\)\nprintf/.exec(script);
+      const cmd = m ? m[1] : '';
+      log.push(cmd);
+      const r = norm(await handler(cmd));
+      const out = Buffer.from(r.stdout || '');
+      if (r.stderr) frame(2, Buffer.from(r.stderr));
+      const body = Buffer.concat([Buffer.from(begin + '\n'), out, Buffer.from((out.length && out[out.length - 1] === 10 ? '' : '\n') + end + (r.code ?? 0) + '\n')]);
+      frame(1, body);
     }
     async function handle(req) {
       if (req === 'host:version') return lp('0029');
@@ -36,6 +62,10 @@ export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'de
         const s = req.split(':')[2];
         if (s && !devices.find((d) => d.serial === s)) return fail(`device '${s}' not found`);
         return okay();
+      }
+      if (req === 'shell,v2,raw:sh') {
+        if (!v2) return fail('unknown service');
+        okay(); interactive = true; pump(); return;
       }
       if (req.startsWith('shell,v2,raw:')) {
         if (!v2) return fail('unknown service');
@@ -51,5 +81,5 @@ export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'de
     }
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return { port: server.address().port, addr: { host: '127.0.0.1', port: server.address().port }, log, close: () => new Promise((r) => { server.close(r); server.closeAllConnections?.(); }) };
+  return { port: server.address().port, addr: { host: '127.0.0.1', port: server.address().port }, log, close: () => new Promise((r) => { for (const s of sockets) s.destroy(); server.close(r); }) };
 }

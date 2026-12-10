@@ -1,0 +1,154 @@
+// Optional on-device UiAutomator server: ~10-100x faster than `uiautomator dump`.
+// Uses the legacy `uiautomator runtest` runner, so no Gradle/APK build is needed.
+// If anything fails, the caller falls back to plain shell commands.
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { pushFile, forward, removeForward } from './protocol.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const JAR = '/data/local/tmp/adbk-server.jar';
+const PORT_FILE = '/data/local/tmp/adbk-server.port';
+const TOKEN_FILE = '/data/local/tmp/adbk-server.token';
+const LOG_FILE = '/data/local/tmp/adbk-server.log';
+const asset = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'adbk-server.jar');
+
+export class OnDeviceServer {
+  constructor(device) {
+    this.d = device; this.sock = null; this.buf = Buffer.alloc(0); this.waiters = [];
+    this.ready = false; this.ended = false; this.localPort = null; this.remotePort = null;
+  }
+
+  async ensure({ timeout = 20000 } = {}) {
+    if (this.ready) return this;
+    const jarHash = crypto.createHash('md5').update(fs.readFileSync(asset)).digest('hex');
+    let remoteHash = '';
+    try { remoteHash = (await this.d.run(`md5sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim(); } catch { /* not there */ }
+    if (!remoteHash.startsWith(jarHash)) {
+      await this.d.run(`mkdir -p /data/local/tmp`, { timeout: 3000 });
+      const pushed = await pushFile(this.d.addr, this.d.serial, asset, JAR);
+      const check = (await this.d.run(`md5sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
+      if (!check.startsWith(jarHash)) throw new Error(`jar push verification failed (${pushed.via || 'unknown'})`);
+    }
+    await this.d.run(`rm -f ${PORT_FILE} ${TOKEN_FILE}; setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null &`, { timeout: 8000 });
+    const end = Date.now() + timeout;
+    let port = 0, token = '';
+    while (Date.now() < end) {
+      port = Number((await this.d.run(`cat ${PORT_FILE} 2>/dev/null`, { timeout: 3000 })).stdout.trim());
+      token = (await this.d.run(`cat ${TOKEN_FILE} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
+      if (port && token) break;
+      await sleep(100);
+    }
+    if (!port || !token) {
+      const log = (await this.d.run(`tail -20 ${LOG_FILE} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
+      throw new Error(`on-device server did not start${log ? ':\n' + log : ''}`);
+    }
+    this.remotePort = port;
+    this.localPort = await this._forward(port);
+    try { await this._connect(token); }
+    catch (e) {
+      try { await removeForward(this.d.addr, this.localPort); } catch { /* gone */ }
+      throw e;
+    }
+    this.ready = true;
+    return this;
+  }
+
+  async _forward(remotePort) {
+    const base = 17474 + (parseInt(crypto.createHash('md5').update(String(this.d.serial)).digest('hex').slice(0, 4), 16) % 200);
+    let last;
+    for (let i = 0; i < 8; i++) {
+      const local = base + i;
+      try { await forward(this.d.addr, local, remotePort); return local; } catch (e) { last = e; }
+    }
+    throw last || new Error('could not create adb forward');
+  }
+
+  async _connect(token) {
+    const sock = net.connect({ host: '127.0.0.1', port: this.localPort });
+    sock.setNoDelay(true);
+    this.sock = sock; this.buf = Buffer.alloc(0); this.ended = false;
+    sock.on('data', (d) => { this.buf = Buffer.concat([this.buf, d]); this._wake(); });
+    sock.on('end', () => { this.ended = true; this._wake(); });
+    sock.on('close', () => { this.ended = true; this._wake(); });
+    sock.on('error', () => { this.ended = true; this._wake(); });
+    await new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('on-device server connect timeout')), 5000);
+      sock.once('connect', () => { clearTimeout(t); res(); });
+      sock.once('error', (e) => { clearTimeout(t); rej(new Error('on-device server connect failed: ' + e.message)); });
+    });
+    const magic = await this._readLine(5000);
+    if (!/^ADBK\/\d/.test(magic)) throw new Error('unexpected on-device server banner: ' + magic);
+    this.sock.write(token + '\n');
+    const ready = await this._readLine(5000);
+    if (ready !== 'READY') throw new Error('on-device server rejected the token');
+    const pong = await this.cmd('ping');
+    if (pong.body.toString() !== 'pong') throw new Error('on-device server ping failed');
+  }
+
+  _wake() { const w = this.waiters; this.waiters = []; w.splice(0).forEach((f) => f()); }
+
+  async _read(n, timeout) {
+    const end = Date.now() + timeout;
+    while (this.buf.length < n) {
+      if (this.ended) throw new Error('on-device server connection closed');
+      const left = end - Date.now();
+      if (left <= 0) throw new Error('on-device server timeout');
+      await new Promise((res) => { const t = setTimeout(res, left); this.waiters.push(() => { clearTimeout(t); res(); }); });
+    }
+    const out = this.buf.subarray(0, n); this.buf = this.buf.subarray(n); return out;
+  }
+
+  async _readLine(timeout) {
+    const end = Date.now() + timeout;
+    for (;;) {
+      const i = this.buf.indexOf(10);
+      if (i >= 0) { const line = this.buf.subarray(0, i).toString(); this.buf = this.buf.subarray(i + 1); return line; }
+      if (this.ended) throw new Error('on-device server connection closed');
+      const left = end - Date.now();
+      if (left <= 0) throw new Error('on-device server timeout');
+      await new Promise((res) => { const t = setTimeout(res, left); this.waiters.push(() => { clearTimeout(t); res(); }); });
+    }
+  }
+
+  async cmd(line, timeout = 20000) {
+    if (!this.sock || this.ended) throw new Error('on-device server is not connected');
+    this.sock.write(line + '\n');
+    const head = await this._readLine(timeout);
+    const [status, len] = head.split(' ');
+    if (status !== 'OK') throw new Error('on-device server: ' + head);
+    const body = await this._read(Number(len), timeout);
+    if (body.subarray(0, 4).toString() === 'ERR ') throw new Error('on-device server: ' + body.subarray(4).toString());
+    return { body, head };
+  }
+
+  async snapshotXml() { return (await this.cmd('snap', 20000)).body.toString('utf8'); }
+  async tap(x, y) { await this.cmd(`tap ${Math.round(x)} ${Math.round(y)}`); }
+  async doubleTap(x, y) { await this.cmd(`dtap ${Math.round(x)} ${Math.round(y)}`); }
+  async longPress(x, y, ms = 700) { await this.cmd(`long ${Math.round(x)} ${Math.round(y)} ${Math.round(ms)}`); }
+  async swipe(x1, y1, x2, y2, ms = 300) { await this.cmd(`swipe ${[x1, y1, x2, y2, ms].map((v) => Math.round(v)).join(' ')}`); }
+  async key(code) { await this.cmd(`key ${code}`); }
+  async type(text) { await this.cmd('type b64:' + Buffer.from(text, 'utf8').toString('base64')); }
+  async idle(ms = 3000) { await this.cmd(`idle ${Math.round(ms)}`); }
+  async size() {
+    const t = (await this.cmd('size')).body.toString();
+    const m = /^(\d+)x(\d+)$/.exec(t);
+    return m ? { w: +m[1], h: +m[2] } : null;
+  }
+  async screenshot({ format = 'png', maxWidth = 0, quality = 80 } = {}) {
+    const body = (await this.cmd(`shot ${format} ${Math.round(maxWidth)} ${Math.round(quality)}`, 30000)).body;
+    if (format === 'png' && body.readUInt32BE(0) !== 0x89504e47) throw new Error('on-device server returned a non-PNG screenshot');
+    if (format !== 'png' && body[0] !== 0xff) throw new Error('on-device server returned a non-JPEG screenshot');
+    return body;
+  }
+
+  async close() {
+    try { if (this.ready) await this.cmd('quit', 2000); } catch { /* best effort */ }
+    this.ready = false; this.ended = true;
+    try { this.sock?.destroy(); } catch { /* gone */ }
+    this.sock = null;
+    try { if (this.localPort) await removeForward(this.d.addr, this.localPort); } catch { /* gone */ }
+  }
+}
