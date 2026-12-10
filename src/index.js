@@ -1,5 +1,10 @@
 export { Device, ElementNotFound } from './device.js';
 export { runSteps, runStep, formatResult, STEP_ACTIONS } from './steps.js';
-export { listDevices, adbAddress, AdbError, runShell } from './protocol.js';
-export { parseHierarchy, findNode } from './ui.js';
+export { listDevices, adbAddress, AdbError, runShell, ShellSession, pushFile, forward, removeForward } from './protocol.js';
+export { parseHierarchy, findNode, diffSnapshots, formatDiff } from './ui.js';
 export { createMcpServer, TOOLS } from './mcp.js';
+export { OnDeviceServer } from './server.js';
+export { Metrics, percentile, summarize } from './metrics.js';
+export { DevicePool } from './pool.js';
+export { recordSteps, replaySteps, formatReplay } from './replay.js';
+export { createPlatform, Platform, AndroidPlatform, IosPlatform, UnsupportedPlatformError } from './platform.js';

@@ -4,16 +4,23 @@ import fs from 'node:fs';
 import { Device } from './device.js';
 import { listDevices, adbAddress } from './protocol.js';
 import { runSteps, formatResult, STEP_ACTIONS } from './steps.js';
+import { formatDiff } from './ui.js';
+import { recordSteps, replaySteps, formatReplay } from './replay.js';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const serialProp = { serial: { type: 'string', description: 'Device serial. Optional if exactly one device is connected.' } };
+const pathProp = { type: 'string', description: 'Local file path.' };
 
 export const TOOLS = [
   { name: 'list_devices', description: 'List Android devices/emulators visible to the ADB server.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'snapshot', description: 'Read the current screen as compact text: one line per visible element with [ref], role, label, #id, flags and tap coordinates. Cheap; use it instead of screenshots.', inputSchema: { type: 'object', properties: serialProp } },
+  {
+    name: 'snapshot',
+    description: 'Read the current screen as compact text: one line per visible element with [ref], role, label, #id, flags and tap coordinates. Set diff:true to also get added/removed/changed elements since the previous snapshot. Cheap; use instead of screenshots.',
+    inputSchema: { type: 'object', properties: { ...serialProp, diff: { type: 'boolean', description: 'Include a change summary vs. the previous snapshot.' } } },
+  },
   {
     name: 'act',
-    description: 'Run one or more UI steps in order, like a human tester, and get the resulting screen back in the same call. Batch steps to save round trips. Every tap/launch auto-waits for the UI to settle; wait_for auto-waits for an element (use gone:true to wait for it to disappear). Stops at the first failure and returns the screen at that moment. Prefer text/id selectors; use ref only with the latest snapshot.',
+    description: 'Run one or more UI steps in order, like a human tester, and get the resulting screen + change summary back in the same call. Batch steps to save round trips. Every tap/launch/type auto-waits for the UI to settle. Stops at the first failure and returns the screen at that moment. Prefer text/id selectors; use ref only with the latest snapshot.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -33,6 +40,10 @@ export const TOOLS = [
               x1: { type: 'number' }, y1: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' }, ms: { type: 'number' },
               package: { type: 'string' }, permission: { type: 'string', description: 'e.g. android.permission.CAMERA' }, url: { type: 'string' },
               gone: { type: 'boolean', description: 'wait_for: wait until the element disappears' }, timeoutMs: { type: 'number' }, stableMs: { type: 'number' }, off: { type: 'boolean' },
+              settle: { type: 'boolean', description: 'tap/type: set false to skip waiting for the UI to settle' },
+              format: { type: 'string', enum: ['png', 'jpeg'], description: 'screenshot: output format' }, maxWidth: { type: 'number' }, quality: { type: 'number' }, path: pathProp,
+              animations: { type: 'boolean' }, stayAwake: { type: 'boolean' }, wake: { type: 'boolean' }, unlock: { type: 'boolean' },
+              orientation: { type: 'string', enum: ['portrait', 'landscape'] }, immersive: { type: 'boolean' },
             },
             required: ['action'],
           },
@@ -41,18 +52,58 @@ export const TOOLS = [
       required: ['steps'],
     },
   },
-  { name: 'screenshot', description: 'Take a PNG screenshot. Use only when the text snapshot is ambiguous (images, colours, layout).', inputSchema: { type: 'object', properties: serialProp } },
+  {
+    name: 'screenshot',
+    description: 'Take a screenshot. PNG by default; use format:"jpeg", maxWidth:360, quality:70 for a small image. Use only when the text snapshot is ambiguous (images, colours, layout).',
+    inputSchema: { type: 'object', properties: { ...serialProp, format: { type: 'string', enum: ['png', 'jpeg'] }, maxWidth: { type: 'number' }, quality: { type: 'number' }, path: pathProp } },
+  },
+  { name: 'device_info', description: 'Model, Android version, screen size, and which fast backend (on-device server vs. shell) is active.', inputSchema: { type: 'object', properties: { ...serialProp } } },
+  {
+    name: 'controls',
+    description: 'Set test conditions before a scenario: animations off, stay awake, wake/unlock, orientation, immersive mode.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...serialProp, animations: { type: 'boolean' }, stayAwake: { type: 'boolean' }, wake: { type: 'boolean' }, unlock: { type: 'boolean' },
+        orientation: { type: 'string', enum: ['portrait', 'landscape'] }, immersive: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'record',
+    description: 'Run steps once and save them with stable targets (id/text/desc + screen coordinates) to a JSON file. Use replay later to self-heal when the layout changes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...serialProp, path: { ...pathProp, description: 'Where to save the recording (required).' },
+        steps: { type: 'array', items: { type: 'object', properties: { action: { type: 'string', enum: STEP_ACTIONS } }, required: ['action'] } },
+      },
+      required: ['path', 'steps'],
+    },
+  },
+  {
+    name: 'replay',
+    description: 'Replay a recording. If a target id/text/desc disappeared, it falls back to the recorded coordinates (scaled to the current screen) and reports every healing action.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...serialProp, path: pathProp, recording: { type: 'object', description: 'Inline recording (alternative to path).' },
+        heal: { type: 'boolean' }, stopOnError: { type: 'boolean' },
+      },
+    },
+  },
 ];
 
 export function createMcpServer({ input = process.stdin, output = process.stdout, env = process.env } = {}) {
   const devices = new Map();
   const getDevice = async (serial) => {
     const k = serial || '';
-    if (!devices.has(k)) devices.set(k, Device.connect({ serial, env }));
+    if (!devices.has(k)) devices.set(k, Device.connect({ serial, env, backend: env.ADBK_BACKEND || 'auto' }));
     try { return await devices.get(k); } catch (e) { devices.delete(k); throw e; }
   };
   const send = (m) => output.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');
   const text = (s) => ({ content: [{ type: 'text', text: s }] });
+  const json = (v) => text(JSON.stringify(v, null, 2));
 
   async function callTool(name, a = {}) {
     try {
@@ -61,9 +112,28 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
         return text(l.length ? l.map((d) => `${d.serial}\t${d.state}`).join('\n') : 'No devices. Start an emulator or connect a phone with USB debugging on.');
       }
       const d = await getDevice(a.serial);
-      if (name === 'snapshot') return text((await d.snapshot()).text);
+      if (name === 'snapshot') {
+        const s = await d.snapshot({ diff: !!a.diff });
+        return text(s.text + (s.diff ? '\n\nChange:\n' + formatDiff(s.diff) : ''));
+      }
       if (name === 'act') { const r = await runSteps(d, a.steps || []); const o = text(formatResult(r)); if (!r.ok) o.isError = true; return o; }
-      if (name === 'screenshot') return { content: [{ type: 'image', data: (await d.screenshot()).toString('base64'), mimeType: 'image/png' }] };
+      if (name === 'screenshot') {
+        const format = a.format || 'png';
+        const buf = await d.screenshot({ format, maxWidth: a.maxWidth, quality: a.quality, path: a.path });
+        return { content: [{ type: 'image', data: buf.toString('base64'), mimeType: format === 'jpeg' ? 'image/jpeg' : 'image/png' }] };
+      }
+      if (name === 'device_info') return json(await d.deviceInfo());
+      if (name === 'controls') return json(await d.controls(a));
+      if (name === 'record') {
+        if (!a.path) throw new Error('record needs path');
+        const rec = await recordSteps(d, a.steps || [], a.path);
+        return text(`Recorded ${rec.steps.length} steps to ${a.path}${rec.ok ? '' : ' (some steps failed)'}`);
+      }
+      if (name === 'replay') {
+        if (!a.path && !a.recording) throw new Error('replay needs path or recording');
+        const r = await replaySteps(d, a.path || a.recording, { heal: a.heal !== false, stopOnError: a.stopOnError !== false });
+        const o = text(formatReplay(r)); if (!r.ok) o.isError = true; return o;
+      }
       return { ...text(`unknown tool ${name}`), isError: true };
     } catch (e) {
       return { ...text(`Error: ${e.message}${e.snapshot ? '\n\nScreen:\n' + e.snapshot.text : ''}`), isError: true };

@@ -1,9 +1,15 @@
 // Minimal ADB host-protocol client (no `adb` process spawning, no dependencies).
 // Talks directly to the ADB server on localhost:5037 over TCP.
 import net from 'node:net';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 
 export class AdbError extends Error {
   constructor(message) { super(message); this.name = 'AdbError'; }
+}
+
+export class ShellSessionError extends Error {
+  constructor(message) { super(message); this.name = 'ShellSessionError'; }
 }
 
 export function adbAddress(env = process.env) {
@@ -71,6 +77,12 @@ export async function open(addr, timeout = 5000) {
   return new Conn(sock);
 }
 
+export async function openTransport(addr, serial, timeout = 5000) {
+  const c = await open(addr, timeout);
+  try { await c.request(serial ? `host:transport:${serial}` : 'host:transport-any', timeout); return c; }
+  catch (e) { c.close(); throw e; }
+}
+
 export async function hostQuery(addr, payload, timeout = 5000) {
   const c = await open(addr, timeout);
   try { await c.request(payload, timeout); return await c.readLen(timeout); } finally { c.close(); }
@@ -115,4 +127,140 @@ export async function runShell(addr, serial, cmd, { timeout = 15000, v2 = true }
     const out = await c.readToEnd(deadline);
     return { stdout: out, stderr: Buffer.alloc(0), code: null, usedV2: false };
   } finally { c.close(); }
+}
+
+// A long-lived `shell,v2,raw:sh` session. Commands are serialized over one socket, which
+// removes the per-command adb-server handshake and process spawn cost (typically 30-150 ms).
+export class ShellSession {
+  constructor(addr, { serial, timeout = 15000 } = {}) {
+    this.addr = addr; this.serial = serial; this.timeout = timeout;
+    this.conn = null; this.opened = false; this.dead = false; this._queue = Promise.resolve();
+  }
+
+  async open() {
+    if (this.opened) return this;
+    const c = await openTransport(this.addr, this.serial, this.timeout);
+    try { await c.request('shell,v2,raw:sh', this.timeout); }
+    catch (e) { c.close(); throw new ShellSessionError('device does not support an interactive shell: ' + e.message); }
+    this.conn = c;
+    try {
+      const probe = await this._execInner('true', 3000);
+      if (probe.code !== 0) throw new ShellSessionError('shell handshake failed');
+      this.opened = true; this.dead = false;
+      return this;
+    } catch (e) {
+      c.close(); this.conn = null; this.dead = true;
+      throw e instanceof ShellSessionError ? e : new ShellSessionError('shell handshake failed: ' + e.message);
+    }
+  }
+
+  exec(cmd, { timeout = this.timeout } = {}) {
+    const run = () => this.open().then(() => this._execInner(cmd, timeout));
+    const p = this._queue.then(run, run);
+    this._queue = p.catch(() => {});
+    return p;
+  }
+
+  async _execInner(cmd, timeout) {
+    if (!this.conn) throw new ShellSessionError('shell session is not open');
+    const token = 'adbk' + crypto.randomBytes(8).toString('hex');
+    const begin = token + 'B';
+    const end = token + 'E:';
+    const script = `printf '%s\\n' '${begin}'\n(\n${cmd}\n)\nprintf '%s\\n' "${end}$?"\n`;
+    const h = Buffer.alloc(5); h[0] = 0; h.writeUInt32LE(Buffer.byteLength(script), 1);
+    const deadline = Date.now() + timeout;
+    this.conn.sock.write(Buffer.concat([h, Buffer.from(script)]));
+    const out = []; const err = [];
+    let exitCode = null;
+    try {
+      for (;;) {
+        const frame = await this._readFrame(deadline);
+        if (frame.id === 1) {
+          out.push(frame.data);
+          const text = Buffer.concat(out).toString('utf8');
+          const i = text.lastIndexOf(end);
+          if (i >= 0) {
+            const codeText = text.slice(i + end.length).split('\n')[0].trim();
+            let body = text.slice(0, i);
+            const b = body.indexOf(begin);
+            if (b >= 0) body = body.slice(b + begin.length).replace(/^\r?\n/, '');
+            body = body.replace(/\r?\n$/, '');
+            return { stdout: Buffer.from(body), stderr: Buffer.concat(err), code: codeText === '' ? null : Number(codeText), usedV2: true };
+          }
+        } else if (frame.id === 2) err.push(frame.data);
+        else if (frame.id === 3) { exitCode = frame.data[0]; break; }
+      }
+      this._kill();
+      throw new ShellSessionError(`shell session closed (exit ${exitCode ?? '?'}) before the command completed`);
+    } catch (e) {
+      if (e instanceof ShellSessionError) throw e;
+      this._kill();
+      throw new ShellSessionError('shell session failed: ' + e.message);
+    }
+  }
+
+  async _readFrame(deadline) {
+    const h = await this.conn.read(5, remaining(deadline));
+    const id = h[0], len = h.readUInt32LE(1);
+    const data = len ? await this.conn.read(len, remaining(deadline)) : Buffer.alloc(0);
+    return { id, data };
+  }
+
+  _kill() { this.dead = true; this.opened = false; try { this.conn?.close(); } catch { /* gone */ } this.conn = null; }
+  close() { this._kill(); }
+}
+
+// Push a local file through ADB's sync service (no `adb` CLI process).
+export async function pushFile(addr, serial, localPath, remotePath, { timeout = 30000 } = {}) {
+  const data = await fs.promises.readFile(localPath);
+  const remote = Buffer.from(remotePath);
+  try {
+    const c = await openTransport(addr, serial, timeout);
+    try {
+      await c.request('sync:', timeout);
+      const send = Buffer.alloc(8); send.write('SEND', 0, 'ascii'); send.writeUInt32LE(remote.length, 4);
+      c.sock.write(Buffer.concat([send, remote]));
+      for (let off = 0; off < data.length; off += 65536) {
+        const chunk = data.subarray(off, off + 65536);
+        const head = Buffer.alloc(8); head.write('DATA', 0, 'ascii'); head.writeUInt32LE(chunk.length, 4);
+        c.sock.write(Buffer.concat([head, chunk]));
+      }
+      const done = Buffer.alloc(8); done.write('DONE', 0, 'ascii'); done.writeUInt32LE(Math.floor(Date.now() / 1000) >>> 0, 4);
+      c.sock.write(done);
+      const status = (await c.read(4, timeout)).toString();
+      if (status === 'FAIL') {
+        const len = (await c.read(4, timeout)).readUInt32LE(0);
+        throw new AdbError('push failed: ' + (await c.read(len, timeout)).toString());
+      }
+      if (status !== 'OKAY') throw new AdbError('push failed: ' + status);
+      return { pushed: remotePath, bytes: data.length, via: 'sync' };
+    } finally { c.close(); }
+  } catch (syncError) {
+    // Android 14+ adbd added a new sync command variant that rejects the old SEND framing.
+    // Fall back to a chunked base64 write over the regular shell; fine for small helper files.
+    const b64 = data.toString('base64');
+    const tmp = remotePath + '.b64';
+    const qp = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+    await runShell(addr, serial, `rm -f ${qp(tmp)}`, { timeout });
+    for (let i = 0; i < b64.length; i += 4000) {
+      const chunk = b64.slice(i, i + 4000);
+      await runShell(addr, serial, `printf '%s' ${qp(chunk)} >> ${qp(tmp)}`, { timeout });
+    }
+    const r = await runShell(addr, serial, `base64 -d ${qp(tmp)} > ${qp(remotePath)} && rm -f ${qp(tmp)}`, { timeout });
+    if (r.code) throw new AdbError('push failed: ' + (r.stderr || r.stdout).toString().trim().slice(0, 200));
+    return { pushed: remotePath, bytes: data.length, via: 'shell', syncError: syncError.message };
+  }
+}
+
+// Host-side TCP forward (same effect as `adb forward tcp:LOCAL tcp:REMOTE`).
+export async function forward(addr, local, remote, { timeout = 5000 } = {}) {
+  const c = await open(addr, timeout);
+  try { await c.request(`host:forward:tcp:${local};tcp:${remote}`, timeout); }
+  finally { c.close(); }
+}
+
+export async function removeForward(addr, local, { timeout = 5000 } = {}) {
+  const c = await open(addr, timeout);
+  try { await c.request(`host:killforward:tcp:${local}`, timeout); }
+  finally { c.close(); }
 }

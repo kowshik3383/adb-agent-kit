@@ -52,6 +52,54 @@ export function compact(items, screen, app) {
   return [`app: ${app || '?'}  screen: ${screen.w}x${screen.h}`, ...items.map(describe)].join('\n');
 }
 
+const sig = (n) => `${n.cls}|${n.id}|${n.text}|${n.desc}|${n.bounds.x1},${n.bounds.y1},${n.bounds.x2},${n.bounds.y2}|${n.checked}`;
+const sameBox = (a, b) => a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
+
+// Semantic-ish diff: added/removed by full signature, changed by stable resource-id.
+export function diffSnapshots(prev, next, { limit = 40 } = {}) {
+  if (!prev || !next) return null;
+  const prevSigs = new Set(prev.items.map(sig));
+  const nextSigs = new Set(next.items.map(sig));
+  const addedRaw = next.items.filter((n) => !prevSigs.has(sig(n)));
+  const removedRaw = prev.items.filter((n) => !nextSigs.has(sig(n)));
+  const index = (snap) => {
+    const m = new Map();
+    for (const n of snap.items) if (n.id) m.set(n.id, m.has(n.id) ? null : n);
+    return m;
+  };
+  const p = index(prev), n = index(next);
+  const changed = [], changedIds = new Set();
+  for (const [id, now] of n) {
+    if (!now || !p.has(id) || !p.get(id)) continue;
+    const was = p.get(id);
+    const fields = [];
+    if (was.text !== now.text) fields.push('text');
+    if (was.desc !== now.desc) fields.push('desc');
+    if (was.checked !== now.checked) fields.push('checked');
+    if (!sameBox(was.bounds, now.bounds)) fields.push('bounds');
+    if (fields.length) { changed.push({ fields, before: describe(was), after: describe(now) }); changedIds.add(id); }
+  }
+  const added = addedRaw.filter((n) => !(n.id && changedIds.has(n.id))).map(describe);
+  const removed = removedRaw.filter((n) => !(n.id && changedIds.has(n.id))).map(describe);
+  return {
+    added: added.slice(0, limit), removed: removed.slice(0, limit), changed: changed.slice(0, limit),
+    counts: { added: added.length, removed: removed.length, changed: changed.length },
+    truncated: added.length > limit || removed.length > limit || changed.length > limit,
+    prevHash: prev.hash, hash: next.hash, same: prev.hash === next.hash,
+  };
+}
+
+export function formatDiff(diff, { limit = 40 } = {}) {
+  if (!diff) return '';
+  if (diff.same) return 'screen: unchanged';
+  const lines = [`screen: +${diff.counts.added} -${diff.counts.removed} ~${diff.counts.changed}`];
+  for (const s of diff.added.slice(0, limit)) lines.push('+ ' + s);
+  for (const s of diff.removed.slice(0, limit)) lines.push('- ' + s);
+  for (const c of diff.changed.slice(0, limit)) lines.push(`~ [${c.fields.join(',')}] ${c.before} -> @${c.after.split('@').pop()}`);
+  if (diff.truncated) lines.push('… diff truncated');
+  return lines.join('\n');
+}
+
 export const SEL_KEYS = ['text', 'textContains', 'id', 'desc', 'ref', 'x', 'y', 'index'];
 
 // sel: string (exact text/desc, falling back to "contains") or {text,textContains,id,desc,index}
