@@ -83,12 +83,12 @@ export const TOOLS = [
   },
   {
     name: 'replay',
-    description: 'Replay a recording. If a target id/text/desc disappeared, it falls back to the recorded coordinates (scaled to the current screen) and reports every healing action.',
+    description: 'Replay a recording. Heals unique id/text/desc targets and reports every healing action. Ambiguous selectors are never executed: replay tries a unique saved target and fails if none exists. Scaled-coordinate fallback is disabled unless allowCoordinates:true.',
     inputSchema: {
       type: 'object',
       properties: {
         ...serialProp, path: pathProp, recording: { type: 'object', description: 'Inline recording (alternative to path).' },
-        heal: { type: 'boolean' }, stopOnError: { type: 'boolean' },
+        heal: { type: 'boolean' }, allowCoordinates: { type: 'boolean', description: 'Opt in to scaled-coordinate fallback when no unique selector is found. Off by default for safety.' }, stopOnError: { type: 'boolean' },
       },
     },
   },
@@ -131,7 +131,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
       }
       if (name === 'replay') {
         if (!a.path && !a.recording) throw new Error('replay needs path or recording');
-        const r = await replaySteps(d, a.path || a.recording, { heal: a.heal !== false, stopOnError: a.stopOnError !== false });
+        const r = await replaySteps(d, a.path || a.recording, { heal: a.heal !== false, allowCoordinates: a.allowCoordinates === true, stopOnError: a.stopOnError !== false });
         const o = text(formatReplay(r)); if (!r.ok) o.isError = true; return o;
       }
       return { ...text(`unknown tool ${name}`), isError: true };

@@ -102,8 +102,19 @@ export function formatDiff(diff, { limit = 40 } = {}) {
 
 export const SEL_KEYS = ['text', 'textContains', 'id', 'desc', 'ref', 'x', 'y', 'index'];
 
-// sel: string (exact text/desc, falling back to "contains") or {text,textContains,id,desc,index}
-export function findNode(items, sel) {
+export class AmbiguousSelectorError extends Error {
+  constructor(selector, matches) {
+    const sample = matches.slice(0, 5).map((n) => describe(n)).join('; ');
+    super(`ambiguous selector ${JSON.stringify(selector)}: ${matches.length} matches${sample ? ` (${sample})` : ''}. Add index or use a unique id.`);
+    this.name = 'AmbiguousSelectorError';
+    this.code = 'AMBIGUOUS_SELECTOR';
+    this.matchCount = matches.length;
+    this.matches = matches.slice(0, 5).map((n) => ({ id: n.id, text: n.text, desc: n.desc, at: { x: n.cx, y: n.cy } }));
+  }
+}
+
+// All nodes matching a selector, in enabled-first order. `index` is applied by findNode.
+export function findMatches(items, sel) {
   const loose = typeof sel === 'string';
   if (loose) sel = { text: sel };
   const has = SEL_KEYS.some((k) => k !== 'index' && sel[k] != null);
@@ -117,6 +128,12 @@ export function findNode(items, sel) {
     const exact = c.filter((n) => norm(n.text) === norm(sel.text) || norm(n.desc) === norm(sel.text));
     c = exact.length || !loose ? exact : c.filter((n) => norm(n.text + ' ' + n.desc).includes(norm(sel.text)));
   }
-  c = [...c.filter((n) => n.enabled), ...c.filter((n) => !n.enabled)];
-  return c[sel.index || 0] || null;
+  return [...c.filter((n) => n.enabled), ...c.filter((n) => !n.enabled)];
+}
+
+// sel: string (exact text/desc, falling back to "contains") or {text,textContains,id,desc,index}
+export function findNode(items, sel) {
+  const index = sel && typeof sel === 'object' ? sel.index : null;
+  const c = findMatches(items, sel);
+  return c[index || 0] || null;
 }
