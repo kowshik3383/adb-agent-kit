@@ -13,15 +13,16 @@ export class DevicePool {
     this.closed = false;
   }
 
-  static async connect({ serials = [], concurrency = serials.length, ...opts } = {}) {
+  static async connect({ serials = [], concurrency = undefined, ...opts } = {}) {
     if (!Array.isArray(serials) || !serials.length || serials.some(s => typeof s !== 'string' || !s.trim())) throw new Error('DevicePool.connect needs serials: [serial, ...]');
     if (new Set(serials).size !== serials.length) throw new Error('duplicate device serial');
-    validateConcurrency(concurrency);
+    const limit = concurrency === undefined ? serials.length : concurrency;
+    validateConcurrency(limit);
     const devices = new Array(serials.length);
     let next = 0;
     let failed = false;
     let failure;
-    await Promise.all(Array.from({ length: Math.min(concurrency, serials.length) }, async () => {
+    await Promise.all(Array.from({ length: Math.min(limit, serials.length) }, async () => {
       while (!failed && next < serials.length) {
         const i = next++;
         try { devices[i] = await Device.connect({ serial: serials[i], ...opts }); }
@@ -59,7 +60,16 @@ export class DevicePool {
     let released = false;
     return {
       device: d,
-      release: () => { if (!released) { released = true; this.busy.delete(d.serial); } },
+      release: () => {
+        if (released) return;
+        released = true;
+        this.busy.delete(d.serial);
+        if (!this.busy.size && this.resolveDrain) {
+          const resolve = this.resolveDrain;
+          this.resolveDrain = undefined;
+          resolve();
+        }
+      },
     };
   }
 
@@ -87,7 +97,12 @@ export class DevicePool {
   async close() {
     if (!this.closePromise) {
       this.closed = true;
-      this.closePromise = Promise.allSettled(this.devices.map(async d => d.close())).then(() => undefined);
+      const drained = this.busy.size
+        ? new Promise(resolve => { this.resolveDrain = resolve; })
+        : Promise.resolve();
+      this.closePromise = drained.then(async () => {
+        await Promise.allSettled(this.devices.map(async d => d.close()));
+      });
     }
     await this.closePromise;
   }
