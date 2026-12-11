@@ -105,6 +105,8 @@ Notes:
 6. **Test conditions.** Animations off, stay-awake, wake, keyguard dismissal, orientation, immersive mode. Package-level `clear`/`grant`/`revoke`.
 7. **Multi-device and platforms.** `DevicePool` hands out free devices round-robin and runs jobs concurrently. `src/platform.js` defines a platform-neutral facade; Android is implemented, iOS is an explicit stub (`UnsupportedPlatformError`) with the same methods so a WebDriverAgent backend can be added without changing callers.
 
+   `pool.close()` immediately stops new leases and waits for running jobs to finish and manual leases to be released before closing the connections. Finish jobs and release manual leases in `finally`; don't await `close()` while holding a lease. Queued batch calls that haven't acquired a lease report that the pool is closed.
+
 ### Why the on-device server?
 
 On modern Android, `uiautomator dump /dev/tty` may not print XML (observed on Xiaomi/Android 16; it only prints `UI hierchary dumped to: /dev/tty`). Shell snapshots then cost seconds: dump to file + `cat` + parse. The server avoids the file/process path and returns XML over one socket in tens of milliseconds. It is opt-in by backend selection and auto-falls back if the device, jar, or `uiautomator` command is unavailable.
