@@ -113,7 +113,11 @@ export class Device {
 
   async runOk(cmd, what) {
     const r = await this.run(cmd);
-    if (r.code) throw new Error(`${what || cmd} failed (exit ${r.code}): ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
+    if (r.code) {
+      const error = new AdbError(`${what || cmd} failed (exit ${r.code}): ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
+      error.exitCode = r.code;
+      throw error;
+    }
     return r;
   }
 
