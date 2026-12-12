@@ -147,7 +147,8 @@ export class Device {
   }
 
   _timing(cmd, t0) {
-    this.timings.push({ cmd: cmd.slice(0, 60), ms: Date.now() - t0 });
+    const safeCmd = cmd.startsWith('input text ') ? 'input text [REDACTED]' : cmd;
+    this.timings.push({ cmd: safeCmd.slice(0, 60), ms: Date.now() - t0 });
     if (this.timings.length > 200) this.timings.shift();
   }
 
@@ -226,7 +227,11 @@ export class Device {
       if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) throw new AdbError('screencap did not return a PNG');
     }
     this.metrics.record('screenshot', Date.now() - t0, { via, format, bytes: buf.length });
-    if (opts.path) { fs.writeFileSync(opts.path, buf); return buf; }
+    if (opts.path != null) {
+      if (typeof opts.path !== 'string' || !opts.path || opts.path.includes('\0')) throw new TypeError('invalid screenshot path');
+      fs.writeFileSync(opts.path, buf);
+      return buf;
+    }
     return buf;
   }
 
@@ -320,7 +325,9 @@ export class Device {
   }
 
   async key(name) {
-    const code = typeof name === 'number' ? name : KEYS[String(name).toLowerCase()] ?? (/^KEYCODE_[A-Z0-9_]+$/.test(name) ? name : null);
+    const code = typeof name === 'number'
+      ? (Number.isInteger(name) && name >= 0 ? name : null)
+      : KEYS[String(name).toLowerCase()] ?? (/^KEYCODE_[A-Z0-9_]+$/.test(name) ? name : null);
     if (code == null) throw new Error(`unknown key ${name}. Known: ${Object.keys(KEYS).join(', ')}`);
     await this._ensureServer();
     if (this.server) await this._runServerMutation((s) => s.key(code));
@@ -353,9 +360,9 @@ export class Device {
       component = (r.stdout || '').trim().split('\n').filter(Boolean).pop() || '';
     } catch { /* older Android: use monkey */ }
     let started = false;
-    if (component.includes('/')) {
+    if (component.includes('/') && /^[A-Za-z0-9._/$]+$/.test(component)) {
       try {
-        const r = await this.run(`am start -W -n ${component}`, { timeout: 15000 });
+        const r = await this.run(`am start -W -n ${q(component)}`, { timeout: 15000 });
         started = !/\bError\b|Exception/.test(r.stdout + r.stderr);
       } catch { /* fall through */ }
     }
@@ -368,12 +375,18 @@ export class Device {
   }
 
   async openUrl(url) {
+    if (typeof url !== 'string' || !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url) || /[\r\n\0]/.test(url)) {
+      throw new TypeError(`invalid URL: ${JSON.stringify(url)}`);
+    }
     await this.runOk(`am start -a android.intent.action.VIEW -d ${q(url)}`, 'open_url');
     return { opened: url };
   }
 
-  async clear(pkg) {
+  async clear(pkg, { force = false } = {}) {
     need(PKG, pkg, 'package');
+    if (!force && (pkg === 'android' || pkg === 'com.android.systemui' || pkg === 'com.android.providers.settings')) {
+      throw new Error(`refusing to clear protected system package ${pkg} without { force: true }`);
+    }
     const r = await this.run(`pm clear ${pkg}`);
     if (!/Success/.test(r.stdout)) throw new Error(`pm clear ${pkg} failed: ${(r.stderr || r.stdout).trim()}`);
     return { cleared: pkg };
