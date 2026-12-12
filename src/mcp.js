@@ -94,9 +94,24 @@ export const TOOLS = [
   },
 ];
 
-export function createMcpServer({ input = process.stdin, output = process.stdout, env = process.env } = {}) {
+export function createMcpServer({ input = process.stdin, output = process.stdout, env = process.env, idleTimeoutMs = Number(env.ADBK_IDLE_TIMEOUT_MS ?? 300000) } = {}) {
   const devices = new Map();
+  let idleTimer = null;
+  const closeDevices = async () => {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    const pending = [...devices.values()];
+    devices.clear();
+    await Promise.all(pending.map(async (p) => { try { await (await p).close(); } catch { /* ignore */ } }));
+  };
+  const touchIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    if (idleTimeoutMs > 0) {
+      idleTimer = setTimeout(() => { closeDevices(); }, idleTimeoutMs);
+      if (typeof idleTimer.unref === 'function') idleTimer.unref();
+    }
+  };
   const getDevice = async (serial) => {
+    touchIdle();
     const k = serial || '';
     if (!devices.has(k)) devices.set(k, Device.connect({ serial, env, backend: env.ADBK_BACKEND || 'auto' }));
     try { return await devices.get(k); } catch (e) { devices.delete(k); throw e; }
@@ -153,5 +168,5 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
     if (method === 'tools/call') return send({ id, result: await callTool(params?.name, params?.arguments) });
     send({ id, error: { code: -32601, message: `method not found: ${method}` } });
   });
-  return { close: () => rl.close() };
+  return { close: async () => { rl.close(); await closeDevices(); } };
 }

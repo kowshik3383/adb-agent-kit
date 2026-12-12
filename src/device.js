@@ -43,6 +43,7 @@ export class Device {
     this._serverTried = false; this._serverRestarts = 0;
     this._maxServerRestarts = maxServerRestarts; this._serverRetryCooldownMs = serverRetryCooldownMs;
     this._serverNextRetryAt = 0;
+    this._launchCache = new Map();
     this._sessionError = null; this._serverError = null;
     this.metrics = metrics || new Metrics({ trace });
   }
@@ -354,17 +355,21 @@ export class Device {
   // ---- app / device state (the bits human testers do before a scenario) ----
   async launch(pkg) {
     need(PKG, pkg, 'package');
-    let component = '';
-    try {
-      const r = await this.run(`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${pkg}`, { timeout: 5000 });
-      component = (r.stdout || '').trim().split('\n').filter(Boolean).pop() || '';
-    } catch { /* older Android: use monkey */ }
+    let component = this._launchCache.get(pkg) || '';
+    if (!component) {
+      try {
+        const r = await this.run(`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${pkg}`, { timeout: 5000 });
+        component = (r.stdout || '').trim().split('\n').filter(Boolean).pop() || '';
+        if (component.includes('/') && /^[A-Za-z0-9._/$]+$/.test(component)) this._launchCache.set(pkg, component);
+      } catch { /* older Android: use monkey */ }
+    }
     let started = false;
     if (component.includes('/') && /^[A-Za-z0-9._/$]+$/.test(component)) {
       try {
         const r = await this.run(`am start -W -n ${q(component)}`, { timeout: 15000 });
         started = !/\bError\b|Exception/.test(r.stdout + r.stderr);
-      } catch { /* fall through */ }
+        if (!started) this._launchCache.delete(pkg);
+      } catch { this._launchCache.delete(pkg); }
     }
     if (!started) {
       const r = await this.run(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`, { timeout: 15000 });
