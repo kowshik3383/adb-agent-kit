@@ -23,12 +23,19 @@ const KEYS = { back: 4, home: 3, enter: 66, tab: 61, delete: 67, backspace: 67, 
 export class ElementNotFound extends Error {
   constructor(sel, snapshot, gone = false) {
     super(gone ? `element still present: ${JSON.stringify(sel)}` : `element not found: ${JSON.stringify(sel)}`);
-    this.name = 'ElementNotFound'; this.snapshot = snapshot;
+    this.name = 'ElementNotFound';
+    this.code = gone ? 'ELEMENT_STILL_PRESENT' : 'ELEMENT_NOT_FOUND';
+    this.snapshot = snapshot;
   }
 }
 
+const BACKENDS = new Set(['auto', 'server', 'shell']);
+
 export class Device {
   constructor({ serial, addr, persistent = true, backend = 'auto', trace, metrics, maxServerRestarts = 2, serverRetryCooldownMs = 2000 } = {}) {
+    if (!BACKENDS.has(backend)) throw new RangeError(`invalid backend: ${JSON.stringify(backend)} (expected auto, server, or shell)`);
+    if (!Number.isInteger(maxServerRestarts) || maxServerRestarts < 0) throw new RangeError(`invalid maxServerRestarts: ${maxServerRestarts}`);
+    if (typeof serverRetryCooldownMs !== 'number' || !Number.isFinite(serverRetryCooldownMs) || serverRetryCooldownMs < 0) throw new RangeError(`invalid serverRetryCooldownMs: ${serverRetryCooldownMs}`);
     this.serial = serial; this.addr = addr;
     this._v2 = true; this._last = null; this.timings = []; this._dumpMode = 'tty';
     this._persistent = persistent; this._backendPref = backend;
@@ -45,12 +52,12 @@ export class Device {
     const devs = await listDevices(addr);
     if (serial) {
       const d = devs.find((x) => x.serial === serial);
-      if (!d) throw new AdbError(`device ${serial} not found. Connected: ${devs.map((x) => x.serial).join(', ') || 'none'}`);
-      if (d.state !== 'device') throw new AdbError(`device ${serial} is "${d.state}" (unauthorized? accept the USB debugging prompt on the phone)`);
+      if (!d) throw new AdbError(`device ${serial} not found. Connected: ${devs.map((x) => x.serial).join(', ') || 'none'}`, { code: 'DEVICE_OFFLINE' });
+      if (d.state !== 'device') throw new AdbError(`device ${serial} is "${d.state}" (unauthorized? accept the USB debugging prompt on the phone)`, { code: d.state === 'unauthorized' ? 'DEVICE_UNAUTHORIZED' : 'DEVICE_OFFLINE' });
     } else {
       const online = devs.filter((x) => x.state === 'device');
-      if (!online.length) throw new AdbError(`no online Android device. Seen: ${devs.map((x) => `${x.serial}(${x.state})`).join(', ') || 'none'}`);
-      if (online.length > 1) throw new AdbError(`multiple devices connected, pass a serial: ${online.map((x) => x.serial).join(', ')}`);
+      if (!online.length) throw new AdbError(`no online Android device. Seen: ${devs.map((x) => `${x.serial}(${x.state})`).join(', ') || 'none'}`, { code: devs.some((x) => x.state === 'unauthorized') ? 'DEVICE_UNAUTHORIZED' : 'DEVICE_OFFLINE' });
+      if (online.length > 1) throw new AdbError(`multiple devices connected, pass a serial: ${online.map((x) => x.serial).join(', ')}`, { code: 'AMBIGUOUS_DEVICE' });
       serial = online[0].serial;
     }
     return new Device({ serial, addr, ...opts });
@@ -147,8 +154,7 @@ export class Device {
   async runOk(cmd, what) {
     const r = await this.run(cmd);
     if (r.code) {
-      const error = new AdbError(`${what || cmd} failed (exit ${r.code}): ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
-      error.exitCode = r.code;
+      const error = new AdbError(`${what || cmd} failed (exit ${r.code}): ${(r.stderr || r.stdout).trim().slice(0, 200)}`, { code: 'COMMAND_FAILED', exitCode: r.code });
       throw error;
     }
     return r;
