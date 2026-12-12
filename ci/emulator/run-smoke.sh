@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export ANDROID_SERIAL="${ANDROID_SERIAL:-emulator-5554}"
+if [[ ! $ANDROID_SERIAL =~ ^emulator-[0-9]+$ ]]; then
+  echo 'Refusing to run a CI fixture against a physical device' >&2
+  exit 1
+fi
+trap 'status=$?; if (( status != 0 )); then
+  mkdir -p .tmp
+  timeout 8s adb -s "$ANDROID_SERIAL" exec-out screencap -p > .tmp/emulator-failure.png || rm -f .tmp/emulator-failure.png
+fi' EXIT
+adb -s "$ANDROID_SERIAL" install .tmp/emulator-fixture/fixture.apk
+node ci/emulator/smoke.mjs
