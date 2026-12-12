@@ -19,18 +19,28 @@ Install it, point your agent at it, and the agent drives the phone through a few
 Requirements: Node 18+, an ADB server running (`adb start-server`), and a device or emulator with USB debugging on.
 The fast on-device server is optional; it needs Android 4.3+ with the legacy `uiautomator` command.
 
+### 1. One-line MCP install (recommended)
+
+**Claude Code:**
 ```bash
-npm install github:kowshik3383/adb-agent-kit
+claude mcp add android -- npx -y -p adb-agent-kit adb-agent-mcp
 ```
 
-Register the MCP server in your agent (Claude Desktop, Claude Code, Cursor, or any MCP client):
-
+**Cursor / Claude Desktop / Windsurf / Antigravity (`mcpServers`):**
 ```json
 {
   "mcpServers": {
-    "android": { "command": "node", "args": ["node_modules/adb-agent-kit/bin/adb-agent-mcp.js"] }
+    "android": {
+      "command": "npx",
+      "args": ["-y", "-p", "adb-agent-kit", "adb-agent-mcp"]
+    }
   }
 }
+```
+
+**Or install as a library / CLI:**
+```bash
+npm install adb-agent-kit
 ```
 
 ### Tell your agent how to use it

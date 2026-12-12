@@ -1,0 +1,23 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      ADBK_BACKEND:
+        type: string
+        enum: [auto, server, shell]
+        default: auto
+        description: Transport backend preference (auto uses the fast on-device server with shell fallback).
+      ADBK_IDLE_TIMEOUT_MS:
+        type: number
+        default: 300000
+        description: Idle timeout in ms before closing cached device connections.
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: ['-y', '-p', 'adb-agent-kit', 'adb-agent-mcp'],
+      env: {
+        ...(config.ADBK_BACKEND ? { ADBK_BACKEND: config.ADBK_BACKEND } : {}),
+        ...(config.ADBK_IDLE_TIMEOUT_MS != null ? { ADBK_IDLE_TIMEOUT_MS: String(config.ADBK_IDLE_TIMEOUT_MS) } : {})
+      }
+    })
