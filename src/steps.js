@@ -52,7 +52,16 @@ export async function runSteps(d, steps, { stopOnError = true } = {}) {
     const before = d._last;
     const t0 = Date.now();
     try {
-      const detail = await runStep(d, step);
+      const maxAttempts = step.retries ? (MUTATING.has(step.action) ? (() => { throw new Error(`refusing retries on mutating action "${step.action}"`); })() : Math.max(1, Math.min(5, step.retries + 1))) : 1;
+      let detail;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          detail = await runStep(d, step);
+          break;
+        } catch (err) {
+          if (attempt >= maxAttempts) throw err;
+        }
+      }
       const after = d._last;
       const r = { step, ok: true, ms: Date.now() - t0, detail };
       if (MUTATING.has(step.action) && before && after && before !== after) {
