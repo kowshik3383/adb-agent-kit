@@ -1,6 +1,6 @@
 {
   "name": "adb-agent-kit",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Fast, human-like Android UI testing over ADB for AI agents and scripts. Zero dependencies. Persistent shell + optional on-device UiAutomator server, MCP and JS APIs.",
   "type": "module",
   "main": "src/index.js",

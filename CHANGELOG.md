@@ -2,7 +2,7 @@
 
 All notable changes to `adb-agent-kit` are documented in this file.
 
-## Unreleased
+## 0.2.2
 
 ### Added
 - **TypeScript declarations**: `types/index.d.ts` covering `Device`, `DevicePool`, `Metrics`, `runSteps`, `recordSteps`, `replaySteps`, and `createMcpServer`.
