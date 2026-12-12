@@ -277,7 +277,11 @@ export class Device {
     if (sel && typeof sel === 'object' && sel.x != null && sel.y != null) return { cx: nonnegative(sel.x, 'x'), cy: nonnegative(sel.y, 'y'), text: '', desc: `(${sel.x},${sel.y})` };
     if (sel && typeof sel === 'object' && sel.ref != null) {
       const n = this._last?.items[sel.ref];
-      if (!n) throw new Error(`ref ${sel.ref} not in the last snapshot; take a new snapshot`);
+      if (!n) {
+        const err = new Error(`ref ${sel.ref} is stale or not in the last snapshot (items: ${this._last?.items.length ?? 0}); take a new snapshot or use text/id`);
+        err.code = 'STALE_REF';
+        throw err;
+      }
       return n;
     }
     return this.waitFor(sel, { timeout: o.timeout, interval: o.interval });

@@ -140,14 +140,31 @@ function coordinateAim(step, target, snap, recScreen) {
   return true;
 }
 
-export async function replaySteps(device, recording, { heal = true, allowCoordinates = false, stopOnError = true } = {}) {
+function substituteVars(val, vars) {
+  if (typeof val === 'string') {
+    return val.replace(/\{\{([A-Za-z0-9_.-]+)\}\}/g, (_, k) => {
+      if (!(k in vars)) throw new Error(`missing replay variable: {{${k}}}`);
+      return String(vars[k]);
+    });
+  }
+  if (Array.isArray(val)) return val.map((v) => substituteVars(v, vars));
+  if (val && typeof val === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) out[k] = substituteVars(v, vars);
+    return out;
+  }
+  return val;
+}
+
+export async function replaySteps(device, recording, { heal = true, allowCoordinates = false, stopOnError = true, vars = {} } = {}) {
   const rec = typeof recording === 'string' ? JSON.parse(fs.readFileSync(recording, 'utf8')) : recording;
   if (!rec || !Array.isArray(rec.steps)) throw new Error('not a recording: expected { version, steps: [...] }');
   const results = []; const healed = []; let ok = true;
   for (let i = 0; i < rec.steps.length; i++) {
     const saved = rec.steps[i];
-    const step = { ...saved };
-    delete step.ok; delete step.detail; delete step.error; delete step.screenAtFailure; delete step.target; delete step.targetKind;
+    const rawStep = { ...saved };
+    delete rawStep.ok; delete rawStep.detail; delete rawStep.error; delete rawStep.screenAtFailure; delete rawStep.target; delete rawStep.targetKind;
+    const step = substituteVars(rawStep, vars);
     const target = saved.target;
     let snap = null;
     if (heal && target) {
