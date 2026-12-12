@@ -113,12 +113,24 @@ export class OnDeviceServer {
     }
   }
 
-  async cmd(line, timeout = 20000) {
+  cmd(line, timeout = 20000) {
+    const pending = (this.commandTail || Promise.resolve()).then(() => this._command(line, timeout));
+    this.commandTail = pending.catch(() => {});
+    return pending;
+  }
+
+  async _command(line, timeout) {
+    try { return await this._exchange(line, timeout); }
+    catch (e) { this.ready = false; this.ended = true; this.sock?.destroy(); this._wake(); throw e; }
+  }
+
+  async _exchange(line, timeout) {
     if (!this.sock || this.ended) throw new Error('on-device server is not connected');
     this.sock.write(line + '\n');
     const head = await this._readLine(timeout);
     const [status, len] = head.split(' ');
     if (status !== 'OK') throw new Error('on-device server: ' + head);
+    if (!/^\d+$/.test(len || '') || !Number.isSafeInteger(Number(len)) || Number(len) > 64 * 1024 * 1024) throw new Error('invalid on-device server response length');
     const body = await this._read(Number(len), timeout);
     if (body.subarray(0, 4).toString() === 'ERR ') throw new Error('on-device server: ' + body.subarray(4).toString());
     return { body, head };
