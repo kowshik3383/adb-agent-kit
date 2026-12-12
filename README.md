@@ -11,9 +11,7 @@ Install it, point your agent at it, and the agent drives the phone through a few
 
 > Plain-English prompt → MCP tool calls (`snapshot`, `tap`, `scroll`, `assert_text` in `16 ms`, `snapshot({ diff: true })` in `14 ms`) on a physical USB Android phone.
 
-[Watch the 14s side-by-side demo (MP4)](https://github.com/kowshik3383/adb-agent-kit/raw/main/docs/demo.mp4)
-
-<video src="https://github.com/kowshik3383/adb-agent-kit/raw/main/docs/demo.mp4" controls muted playsinline width="100%"></video>
+https://github.com/user-attachments/assets/36e49701-0546-4739-b784-93b2a8785152
 
 - **Zero dependencies.** Talks to the ADB server directly over TCP (port 5037). It never spawns an `adb` process per action.
 - **Persistent shell.** One `shell,v2,raw:sh` connection is reused for commands and lifecycle work.
