@@ -7,6 +7,14 @@
 Fast, human-like Android UI testing over ADB, built for **AI agents and scripts at the same time**.
 Install it, point your agent at it, and the agent drives the phone through a few typed tools instead of raw `adb` commands.
 
+## Demo (14s real-device MCP run)
+
+> Plain-English prompt → MCP tool calls (`snapshot`, `tap`, `scroll`, `assert_text` in `16 ms`, `snapshot({ diff: true })` in `14 ms`) on a physical USB Android phone.
+
+[Watch the 14s side-by-side demo (MP4)](https://github.com/kowshik3383/adb-agent-kit/raw/main/docs/demo.mp4)
+
+<video src="https://github.com/kowshik3383/adb-agent-kit/raw/main/docs/demo.mp4" controls muted playsinline width="100%"></video>
+
 - **Zero dependencies.** Talks to the ADB server directly over TCP (port 5037). It never spawns an `adb` process per action.
 - **Persistent shell.** One `shell,v2,raw:sh` connection is reused for commands and lifecycle work.
 - **Optional on-device UiAutomator server.** Auto-deployed dex jar gives ~10–100× faster snapshots, actions and JPEG screenshots. Falls back to shell mode automatically.
