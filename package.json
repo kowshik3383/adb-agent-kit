@@ -39,6 +39,14 @@
   "engines": {
     "node": ">=18"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kowshik3383/adb-agent-kit.git"
+  },
+  "homepage": "https://github.com/kowshik3383/adb-agent-kit#readme",
+  "bugs": {
+    "url": "https://github.com/kowshik3383/adb-agent-kit/issues"
+  },
   "scripts": {
     "test": "node --test",
     "bench": "node bench/bench.js"
