@@ -2,6 +2,13 @@ name: emulator
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/emulator.yml'
+      - 'ci/emulator/**'
+
+permissions:
+  contents: read
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -14,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [26, 29, 31, 34, 36]
+        api-level: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[26,29,31,34,36]' || '[34]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -25,7 +32,14 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run Android emulator smoke check
+      - name: Build fixture APK
+        run: |
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
+          bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
+      - name: Run Android emulator UI smoke
+        env:
+          EXPECTED_API: ${{ matrix.api-level }}
+          ANDROID_SERIAL: emulator-5554
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -33,5 +47,12 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            adb wait-for-device
-            node bin/adb-agent.js info
+            bash ci/emulator/run-smoke.sh
+
+      - name: Upload failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-api-${{ matrix.api-level }}-failure
+          path: .tmp/emulator-failure.png
+          if-no-files-found: ignore
