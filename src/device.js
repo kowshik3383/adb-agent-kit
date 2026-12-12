@@ -167,8 +167,7 @@ export class Device {
     let buf;
     if (this.server) {
       buf = await this.server.screenshot({ ...opts, format });
-      const magic = buf.readUInt32BE(0);
-      if (format === 'png' ? magic !== 0x89504e47 : buf[0] !== 0xff) throw new AdbError(`screenshot is not ${format.toUpperCase()}`);
+      if (format === 'png' ? buf.length < 8 || !buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) : buf.length < 3 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw new AdbError(`screenshot is not ${format.toUpperCase()}`);
     } else {
       const r = await runShell(this.addr, this.serial, 'screencap -p', { timeout: 20000, v2: this._v2 });
       if (!r.usedV2) this._v2 = false;
