@@ -9,6 +9,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PKG = /^[A-Za-z0-9._]+$/;
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const need = (re, v, what) => { if (!re.test(v || '')) throw new Error(`invalid ${what}: ${JSON.stringify(v)}`); return v; };
+const nonnegative = (v, name) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw new TypeError(`invalid ${name}`); return v; };
 const xmlOf = (text) => {
   const i = text.indexOf('<hierarchy');
   if (i < 0) return '';
@@ -218,7 +219,7 @@ export class Device {
   }
 
   async _resolve(sel, o) {
-    if (sel && typeof sel === 'object' && sel.x != null && sel.y != null) return { cx: sel.x, cy: sel.y, text: '', desc: `(${sel.x},${sel.y})` };
+    if (sel && typeof sel === 'object' && sel.x != null && sel.y != null) return { cx: nonnegative(sel.x, 'x'), cy: nonnegative(sel.y, 'y'), text: '', desc: `(${sel.x},${sel.y})` };
     if (sel && typeof sel === 'object' && sel.ref != null) {
       const n = this._last?.items[sel.ref];
       if (!n) throw new Error(`ref ${sel.ref} not in the last snapshot; take a new snapshot`);
@@ -248,7 +249,7 @@ export class Device {
 
   async longPress(sel, o = {}) {
     const n = await this._resolve(sel, o);
-    const ms = o.ms ?? 700;
+    const ms = nonnegative(o.ms ?? 700, 'duration');
     await this._ensureServer();
     if (this.server) await this.server.longPress(n.cx, n.cy, ms);
     else await this.runOk(`input swipe ${n.cx} ${n.cy} ${n.cx} ${n.cy} ${ms}`, 'long_press');
@@ -279,6 +280,7 @@ export class Device {
   }
 
   async swipe(x1, y1, x2, y2, ms = 300) {
+    [x1, y1, x2, y2, ms].forEach((v) => nonnegative(v, 'swipe coordinate or duration'));
     await this._ensureServer();
     if (this.server) await this.server.swipe(x1, y1, x2, y2, ms);
     else await this.runOk(`input swipe ${[x1, y1, x2, y2, ms].map((v) => Math.round(v)).join(' ')}`, 'swipe');
