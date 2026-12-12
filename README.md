@@ -11,7 +11,7 @@ Install it, point your agent at it, and the agent drives the phone through a few
 
 > Plain-English prompt → MCP tool calls (`snapshot`, `tap`, `scroll`, `assert_text` in `16 ms`, `snapshot({ diff: true })` in `14 ms`) on a physical USB Android phone.
 
-https://github.com/user-attachments/assets/36e49701-0546-4739-b784-93b2a8785152
+https://github.com/user-attachments/assets/0c409f9c-aea5-4649-8bc8-64f4efd82d8d
 
 - **Zero dependencies.** Talks to the ADB server directly over TCP (port 5037). It never spawns an `adb` process per action.
 - **Persistent shell.** One `shell,v2,raw:sh` connection is reused for commands and lifecycle work.
