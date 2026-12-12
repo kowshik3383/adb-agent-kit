@@ -1,6 +1,8 @@
 # adb-agent-kit
 
 [![test](https://github.com/kowshik3383/adb-agent-kit/actions/workflows/test.yml/badge.svg)](https://github.com/kowshik3383/adb-agent-kit/actions/workflows/test.yml)
+[![npm](https://img.shields.io/npm/v/adb-agent-kit)](https://www.npmjs.com/package/adb-agent-kit)
+[![Glama MCP](https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit/badges/score.svg)](https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit)
 
 Fast, human-like Android UI testing over ADB, built for **AI agents and scripts at the same time**.
 Install it, point your agent at it, and the agent drives the phone through a few typed tools instead of raw `adb` commands.
@@ -161,7 +163,7 @@ await d.close();
 ## Development
 
 ```bash
-npm test          # 37 tests: protocol, persistent shell mock, device, MCP, diff, replay safety, pool, platform stub
+npm test          # 74 tests: protocol, persistent shell mock, server reliability, security, CLI/reporters, replay safety, pool
 npm run bench -- --serial <serial> --iters 6 --json bench/bench-after.json
 ```
 
@@ -183,6 +185,14 @@ The server source deliberately uses hidden/reflective `getAutomatorBridge().mUiA
 - Snapshot is text/XML, not vision; image-only UIs still need `screenshot`.
 - Selectors should be as specific as possible. Text-only targets can legitimately match multiple elements; replay fails instead of guessing, so add `index` or a unique id.
 - The server uses an `app_process` UiAutomator test process with a localhost token; it is intended for test devices, not production phones.
+
+## Links
+
+- **npm package**: https://www.npmjs.com/package/adb-agent-kit
+- **GitHub repository**: https://github.com/kowshik3383/adb-agent-kit
+- **Glama MCP directory**: https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit
+- **Changelog**: [CHANGELOG.md](CHANGELOG.md)
+- **Roadmap**: [ROADMAP.md](ROADMAP.md)
 - `type()` with non-ASCII works on the on-device server; shell fallback still only supports printable ASCII via `input text`.
 - Benchmark numbers are one device/one host; emulator and older Android latencies differ.
 
