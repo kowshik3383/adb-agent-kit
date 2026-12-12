@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { pushFile, forward, removeForward } from './protocol.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PROTOCOL_VERSION = 1;
 const JAR = '/data/local/tmp/adbk-server.jar';
 const PORT_FILE = '/data/local/tmp/adbk-server.port';
 const TOKEN_FILE = '/data/local/tmp/adbk-server.token';
+const PID_FILE = '/data/local/tmp/adbk-server.pid';
 const LOG_FILE = '/data/local/tmp/adbk-server.log';
 const asset = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'adbk-server.jar');
 
@@ -19,10 +21,32 @@ export class OnDeviceServer {
   constructor(device) {
     this.d = device; this.sock = null; this.buf = Buffer.alloc(0); this.waiters = [];
     this.ready = false; this.ended = false; this.localPort = null; this.remotePort = null;
+    this.protocolVersion = null; this._ensurePromise = null;
   }
 
   async ensure({ timeout = 20000 } = {}) {
-    if (this.ready) return this;
+    if (this.ready && !this.ended && this.sock && !this.sock.destroyed) return this;
+    if (this._ensurePromise) return this._ensurePromise;
+    this._ensurePromise = this._ensureImpl({ timeout }).finally(() => { this._ensurePromise = null; });
+    return this._ensurePromise;
+  }
+
+  async _cleanupOrphans() {
+    if (this.localPort && this.d?.addr) {
+      const p = this.localPort;
+      this.localPort = null;
+      try { await removeForward(this.d.addr, p); } catch { /* gone */ }
+    }
+    this.remotePort = null;
+    try {
+      await this.d.run(
+        `if [ -f ${PID_FILE} ]; then kill $(cat ${PID_FILE}) 2>/dev/null || true; fi; pkill -f com.adbk.Server 2>/dev/null || true; rm -f ${PORT_FILE} ${TOKEN_FILE} ${PID_FILE}`,
+        { timeout: 3000 },
+      );
+    } catch { /* best effort */ }
+  }
+
+  async _ensureImpl({ timeout = 20000 } = {}) {
     const jarHash = crypto.createHash('md5').update(fs.readFileSync(asset)).digest('hex');
     let remoteHash = '';
     try { remoteHash = (await this.d.run(`md5sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim(); } catch { /* not there */ }
@@ -32,7 +56,8 @@ export class OnDeviceServer {
       const check = (await this.d.run(`md5sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
       if (!check.startsWith(jarHash)) throw new Error(`jar push verification failed (${pushed.via || 'unknown'})`);
     }
-    await this.d.run(`rm -f ${PORT_FILE} ${TOKEN_FILE}; setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null &`, { timeout: 8000 });
+    await this._cleanupOrphans();
+    await this.d.run(`setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null & echo $! > ${PID_FILE}`, { timeout: 8000 });
     const end = Date.now() + timeout;
     let port = 0, token = '';
     while (Date.now() < end) {
@@ -49,7 +74,7 @@ export class OnDeviceServer {
     this.localPort = await this._forward(port);
     try { await this._connect(token); }
     catch (e) {
-      try { await removeForward(this.d.addr, this.localPort); } catch { /* gone */ }
+      await this._cleanupTransport();
       throw e;
     }
     this.ready = true;
@@ -80,7 +105,13 @@ export class OnDeviceServer {
       sock.once('error', (e) => { clearTimeout(t); rej(new Error('on-device server connect failed: ' + e.message)); });
     });
     const magic = await this._readLine(5000);
-    if (!/^ADBK\/\d/.test(magic)) throw new Error('unexpected on-device server banner: ' + magic);
+    const match = /^ADBK\/(\d+)$/.exec(magic.trim());
+    if (!match) throw new Error('unexpected on-device server banner: ' + magic);
+    const version = Number(match[1]);
+    if (version !== PROTOCOL_VERSION) {
+      throw new Error(`unsupported on-device server protocol ADBK/${version} (expected ADBK/${PROTOCOL_VERSION})`);
+    }
+    this.protocolVersion = version;
     this.sock.write(token + '\n');
     const ready = await this._readLine(5000);
     if (ready !== 'READY') throw new Error('on-device server rejected the token');
@@ -121,7 +152,19 @@ export class OnDeviceServer {
 
   async _command(line, timeout) {
     try { return await this._exchange(line, timeout); }
-    catch (e) { this.ready = false; this.ended = true; this.sock?.destroy(); this._wake(); throw e; }
+    catch (e) {
+      this.ready = false; this.ended = true;
+      try { this.sock?.destroy(); } catch { /* gone */ }
+      this.sock = null;
+      this._wake();
+      if (this.localPort && this.d?.addr) {
+        const p = this.localPort;
+        this.localPort = null;
+        this.remotePort = null;
+        removeForward(this.d.addr, p).catch(() => {});
+      }
+      throw e;
+    }
   }
 
   async _exchange(line, timeout) {
@@ -156,11 +199,21 @@ export class OnDeviceServer {
     return body;
   }
 
-  async close() {
-    try { if (this.ready) await this.cmd('quit', 2000); } catch { /* best effort */ }
+  async _cleanupTransport() {
     this.ready = false; this.ended = true;
     try { this.sock?.destroy(); } catch { /* gone */ }
     this.sock = null;
-    try { if (this.localPort) await removeForward(this.d.addr, this.localPort); } catch { /* gone */ }
+    this._wake();
+    if (this.localPort && this.d?.addr) {
+      const p = this.localPort;
+      this.localPort = null;
+      try { await removeForward(this.d.addr, p); } catch { /* gone */ }
+    }
+    this.remotePort = null;
+  }
+
+  async close() {
+    try { if (this.ready && !this.ended) await this.cmd('quit', 2000); } catch { /* best effort */ }
+    await this._cleanupTransport();
   }
 }

@@ -28,12 +28,15 @@ export class ElementNotFound extends Error {
 }
 
 export class Device {
-  constructor({ serial, addr, persistent = true, backend = 'auto', trace, metrics } = {}) {
+  constructor({ serial, addr, persistent = true, backend = 'auto', trace, metrics, maxServerRestarts = 2, serverRetryCooldownMs = 2000 } = {}) {
     this.serial = serial; this.addr = addr;
     this._v2 = true; this._last = null; this.timings = []; this._dumpMode = 'tty';
     this._persistent = persistent; this._backendPref = backend;
     this._initPromise = null; this.session = null; this.server = null;
-    this._serverTried = false; this._sessionError = null; this._serverError = null;
+    this._serverTried = false; this._serverRestarts = 0;
+    this._maxServerRestarts = maxServerRestarts; this._serverRetryCooldownMs = serverRetryCooldownMs;
+    this._serverNextRetryAt = 0;
+    this._sessionError = null; this._serverError = null;
     this.metrics = metrics || new Metrics({ trace });
   }
 
@@ -67,10 +70,37 @@ export class Device {
     return this._initPromise;
   }
 
+  async _dropServer(err) {
+    if (err) {
+      this._serverError = err;
+      this.metrics.record('server.fallback', 0, { reason: String(err.message || err).slice(0, 200) });
+    }
+    const s = this.server;
+    this.server = null;
+    if (s && typeof s.close === 'function') {
+      try { await s.close(); } catch { /* best effort */ }
+    }
+  }
+
+  async _runServerMutation(fn) {
+    try { return await fn(this.server); }
+    catch (e) {
+      await this._dropServer(e);
+      throw e;
+    }
+  }
+
   async _ensureServer() {
     if (this._backendPref === 'shell') return false;
-    if (this.server?.ready) return true;
-    if (this._serverTried) return false;
+    if (this.server) {
+      if (this.server.ready && !this.server.ended) return true;
+      await this._dropServer(new Error('on-device server disconnected'));
+    }
+    if (this._serverTried) {
+      if (this._serverRestarts >= this._maxServerRestarts) return false;
+      if (Date.now() < this._serverNextRetryAt) return false;
+      this._serverRestarts += 1;
+    }
     await this._init();
     if (this._backendPref !== 'server' && !this.session) return false;
     this._serverTried = true;
@@ -79,10 +109,12 @@ export class Device {
       const s = new OnDeviceServer(this);
       await s.ensure();
       this.server = s;
-      this.metrics.record('server.start', Date.now() - t0);
+      this.metrics.record('server.start', Date.now() - t0, { restart: this._serverRestarts });
       return true;
     } catch (e) {
       this._serverError = e; this.server = null;
+      this._serverNextRetryAt = Date.now() + this._serverRetryCooldownMs;
+      this.metrics.record('server.error', Date.now() - t0, { message: String(e.message || e).slice(0, 200) });
       if (this._backendPref === 'server') throw e;
       return false;
     }
@@ -145,7 +177,7 @@ export class Device {
     let xml = null, via = 'shell';
     if (this.server) {
       try { xml = await this.server.snapshotXml(); via = 'server'; }
-      catch (e) { this._serverError = e; this.server = null; }
+      catch (e) { await this._dropServer(e); }
     }
     if (!xml) xml = await this._dump();
     const nodes = parseHierarchy(xml);
@@ -169,9 +201,17 @@ export class Device {
     await this._ensureServer();
     const format = opts.format || 'png';
     const t0 = Date.now();
-    let buf;
+    let buf = null, via = 'shell';
     if (this.server) {
-      buf = await this.server.screenshot({ ...opts, format });
+      try {
+        buf = await this.server.screenshot({ ...opts, format });
+        via = 'server';
+      } catch (e) {
+        if (e instanceof AdbError) throw e;
+        await this._dropServer(e);
+      }
+    }
+    if (buf) {
       if (format === 'png' ? buf.length < 8 || !buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) : buf.length < 3 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw new AdbError(`screenshot is not ${format.toUpperCase()}`);
     } else {
       const r = await runShell(this.addr, this.serial, 'screencap -p', { timeout: 20000, v2: this._v2 });
@@ -179,7 +219,7 @@ export class Device {
       buf = r.stdout;
       if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) throw new AdbError('screencap did not return a PNG');
     }
-    this.metrics.record('screenshot', Date.now() - t0, { via: this.server ? 'server' : 'shell', format, bytes: buf.length });
+    this.metrics.record('screenshot', Date.now() - t0, { via, format, bytes: buf.length });
     if (opts.path) { fs.writeFileSync(opts.path, buf); return buf; }
     return buf;
   }
@@ -187,7 +227,10 @@ export class Device {
   async screenSize() {
     if (this._last?.screen.w) return this._last.screen;
     await this._ensureServer();
-    if (this.server) { const s = await this.server.size(); if (s?.w) return s; }
+    if (this.server) {
+      try { const s = await this.server.size(); if (s?.w) return s; }
+      catch (e) { await this._dropServer(e); }
+    }
     const r = await this.run('wm size');
     const m = [...r.stdout.matchAll(/(\d+)x(\d+)/g)].pop();
     if (!m) throw new AdbError('could not read screen size');
@@ -232,7 +275,7 @@ export class Device {
   async tap(sel, o = {}) {
     const n = await this._resolve(sel, o);
     await this._ensureServer();
-    if (this.server) await this.server.tap(n.cx, n.cy);
+    if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy));
     else await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');
     const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
     return { tapped: n.ref != null ? describe(n) : n.desc, settled: snap ? snap.settled : undefined, via: this.server ? 'server' : 'shell' };
@@ -241,7 +284,7 @@ export class Device {
   async doubleTap(sel, o = {}) {
     const n = await this._resolve(sel, o);
     await this._ensureServer();
-    if (this.server) await this.server.doubleTap(n.cx, n.cy);
+    if (this.server) await this._runServerMutation((s) => s.doubleTap(n.cx, n.cy));
     else { await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap'); await sleep(90); await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap'); }
     const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
     return { doubleTapped: describe(n), settled: snap ? snap.settled : undefined };
@@ -251,7 +294,7 @@ export class Device {
     const n = await this._resolve(sel, o);
     const ms = nonnegative(o.ms ?? 700, 'duration');
     await this._ensureServer();
-    if (this.server) await this.server.longPress(n.cx, n.cy, ms);
+    if (this.server) await this._runServerMutation((s) => s.longPress(n.cx, n.cy, ms));
     else await this.runOk(`input swipe ${n.cx} ${n.cy} ${n.cx} ${n.cy} ${ms}`, 'long_press');
     const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
     return { longPressed: describe(n), settled: snap ? snap.settled : undefined };
@@ -260,7 +303,7 @@ export class Device {
   async type(value, { into, submit = false, timeout, settle = true } = {}) {
     if (into != null) { await this.tap(into, { settle: false, timeout }); await sleep(80); }
     await this._ensureServer();
-    if (this.server) await this.server.type(value);
+    if (this.server) await this._runServerMutation((s) => s.type(value));
     else {
       if (/[^\x20-\x7e]/.test(value)) throw new Error('type(): non-ASCII needs the on-device server (automatic when available) or an ADB keyboard; shell `input text` only supports printable ASCII');
       await this.runOk(`input text ${q(value.replace(/ /g, '%s'))}`, 'type');
@@ -274,7 +317,7 @@ export class Device {
     const code = typeof name === 'number' ? name : KEYS[String(name).toLowerCase()] ?? (/^KEYCODE_[A-Z0-9_]+$/.test(name) ? name : null);
     if (code == null) throw new Error(`unknown key ${name}. Known: ${Object.keys(KEYS).join(', ')}`);
     await this._ensureServer();
-    if (this.server) await this.server.key(code);
+    if (this.server) await this._runServerMutation((s) => s.key(code));
     else await this.runOk(`input keyevent ${code}`, 'key');
     return { key: name };
   }
@@ -282,7 +325,7 @@ export class Device {
   async swipe(x1, y1, x2, y2, ms = 300) {
     [x1, y1, x2, y2, ms].forEach((v) => nonnegative(v, 'swipe coordinate or duration'));
     await this._ensureServer();
-    if (this.server) await this.server.swipe(x1, y1, x2, y2, ms);
+    if (this.server) await this._runServerMutation((s) => s.swipe(x1, y1, x2, y2, ms));
     else await this.runOk(`input swipe ${[x1, y1, x2, y2, ms].map((v) => Math.round(v)).join(' ')}`, 'swipe');
     return { swiped: [x1, y1, x2, y2] };
   }
