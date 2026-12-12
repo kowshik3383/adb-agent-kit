@@ -4,27 +4,36 @@
   "description": "Fast, human-like Android UI testing over ADB for AI agents and scripts. Zero dependencies. Persistent shell + optional on-device UiAutomator server, MCP and JS APIs.",
   "type": "module",
   "main": "src/index.js",
+  "types": "./types/index.d.ts",
   "exports": {
-    ".": "./src/index.js",
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.js"
+    },
     "./mcp": "./src/mcp.js",
     "./platform": "./src/platform.js",
     "./metrics": "./src/metrics.js",
     "./replay": "./src/replay.js",
-    "./pool": "./src/pool.js"
+    "./pool": "./src/pool.js",
+    "./reporter": "./src/reporter.js"
   },
   "bin": {
+    "adb-agent": "bin/adb-agent.js",
     "adb-agent-mcp": "bin/adb-agent-mcp.js"
   },
   "files": [
     "src",
+    "types",
     "bin",
     "assets",
     "bench",
     "android-server/src",
     "android-server/stubs",
     "android-server/build.ps1",
+    "android-server/build.sh",
     "README.md",
     "ROADMAP.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
