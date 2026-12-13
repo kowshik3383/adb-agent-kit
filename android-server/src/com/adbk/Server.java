@@ -87,7 +87,7 @@ public class Server extends UiAutomatorTestCase {
           Rect r = boundsOfRoot();
           respond(r.width() + "x" + r.height());
         } else if (cmd.equals("snap")) {
-          respond(snapshotXml());
+          snapshotResponse(arg);
         } else if (cmd.equals("tap")) {
           int[] p = ints(arg, 2);
           tap(p[0], p[1], 50);
@@ -120,7 +120,7 @@ public class Server extends UiAutomatorTestCase {
           automation.waitForIdle(200, global);
           respond("ok");
         } else if (cmd.equals("shot")) {
-          respond(screenshot(arg));
+          screenshot(arg);
         } else if (cmd.equals("quit")) {
           respond("bye");
           return;
@@ -321,24 +321,59 @@ public class Server extends UiAutomatorTestCase {
     return null;
   }
 
-  private byte[] screenshot(String arg) throws Exception {
+  // Byte offsets preserve UTF-8 even when a splice falls inside a character.
+  private byte[] previousTree;
+  private long revision;
+  private void snapshotResponse(String base) throws Exception {
+    byte[] current = snapshotXml().getBytes(StandardCharsets.UTF_8);
+    byte[] old = previousTree;
+    if (base.isEmpty()) {
+      respond(current); // unmodified ADBK/1 clients
+      return;
+    }
+    long next = revision + 1;
+    int prefix = 0, suffix = 0;
+    if (old != null && base.equals(Long.toString(revision))) {
+      int limit = Math.min(old.length, current.length);
+      while (prefix < limit && old[prefix] == current[prefix]) prefix++;
+      while (suffix < limit - prefix && old[old.length - suffix - 1] == current[current.length - suffix - 1]) suffix++;
+    }
+    byte[] header = ("tree " + next + " " + prefix + " " + suffix + "\n").getBytes(StandardCharsets.US_ASCII);
+    int length = current.length - prefix - suffix;
+    writeLine("OK " + (header.length + length));
+    out.write(header);
+    out.write(current, prefix, length);
+    out.flush();
+    revision = next;
+    previousTree = current.length <= 4194304 ? current : null;
+  }
+
+  private ByteArrayOutputStream imageBuffer;
+  private void screenshot(String arg) throws Exception {
     String[] parts = arg.trim().isEmpty() ? new String[0] : arg.trim().split("\\s+");
     String format = parts.length > 0 ? parts[0] : "jpeg";
     int maxWidth = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
     int quality = parts.length > 2 ? Integer.parseInt(parts[2]) : 80;
     Bitmap bmp = automation.takeScreenshot();
     if (bmp == null) throw new IOException("takeScreenshot returned null");
-    if (maxWidth > 0 && bmp.getWidth() > maxWidth) {
-      int h = Math.max(1, Math.round(bmp.getHeight() * (maxWidth / (float) bmp.getWidth())));
-      Bitmap scaled = Bitmap.createScaledBitmap(bmp, maxWidth, h, true);
+    try {
+      if (maxWidth > 0 && bmp.getWidth() > maxWidth) {
+        int h = Math.max(1, Math.round(bmp.getHeight() * (maxWidth / (float) bmp.getWidth())));
+        Bitmap scaled = Bitmap.createScaledBitmap(bmp, maxWidth, h, true);
+        if (bmp != scaled) bmp.recycle();
+        bmp = scaled;
+      }
+      if (imageBuffer == null) imageBuffer = new ByteArrayOutputStream(128 * 1024);
+      Bitmap.CompressFormat fmt = "png".equalsIgnoreCase(format) ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG;
+      if (!bmp.compress(fmt, Math.max(1, Math.min(100, quality)), imageBuffer)) throw new IOException("image encoding failed");
+      writeLine("OK " + imageBuffer.size());
+      imageBuffer.writeTo(out);
+      out.flush();
+    } finally {
       bmp.recycle();
-      bmp = scaled;
+      if (imageBuffer != null && imageBuffer.size() <= 1048576) imageBuffer.reset();
+      else imageBuffer = null;
     }
-    ByteArrayOutputStream bos = new ByteArrayOutputStream(128 * 1024);
-    Bitmap.CompressFormat fmt = "png".equalsIgnoreCase(format) ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG;
-    bmp.compress(fmt, Math.max(1, Math.min(100, quality)), bos);
-    bmp.recycle();
-    return bos.toByteArray();
   }
 
   private static String xml(String s) {

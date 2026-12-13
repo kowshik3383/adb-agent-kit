@@ -113,6 +113,7 @@ export class OnDeviceServer {
       await this._cleanupTransport();
       throw e;
     }
+    this.incremental = true;
     this.ready = true;
     return this;
   }
@@ -130,7 +131,7 @@ export class OnDeviceServer {
   async _connect(token, connectTimeout = 5000) {
     const sock = net.connect({ host: '127.0.0.1', port: this.localPort });
     sock.setNoDelay(true);
-    this.sock = sock; this.buf = Buffer.alloc(0); this.ended = false;
+    this.tree = null; this.sock = sock; this.buf = Buffer.alloc(0); this.ended = false;
     const data = chunk => {
       if (this.sock !== sock) return;
       this.buf = Buffer.concat([this.buf, chunk]);
@@ -253,7 +254,30 @@ export class OnDeviceServer {
     return { body, head };
   }
 
-  async snapshotXml() { return (await this.cmd('snap', 20000)).body.toString('utf8'); }
+  async snapshotXml() {
+    const base = this.tree;
+    const { body } = await this.cmd(this.incremental ? 'snap ' + (base?.revision ?? 0) : 'snap', 20000);
+    this.lastTreeBytes = body.length;
+    // Earlier servers ignore the optional argument and send full XML.
+    if (body[0] === 60) return body.toString('utf8');
+    const end = body.indexOf(10);
+    const header = end > 0 && end < 80 && /^tree (\d+) (\d+) (\d+)$/.exec(body.toString('ascii', 0, end));
+    if (!header) throw new Error('invalid tree header');
+    const [, revision, prefix, suffix] = header.map(Number);
+    const middle = body.subarray(end + 1);
+    const length = prefix + middle.length + suffix;
+    if (!Number.isSafeInteger(revision) || revision < 1 || prefix + suffix > (base?.data.length ?? 0) ||
+        length > 64 * 1024 * 1024 || (prefix + suffix && revision !== base.revision + 1)) {
+      throw new Error('invalid tree delta');
+    }
+    const data = prefix || suffix ? Buffer.concat([
+      base.data.subarray(0, prefix), middle, base.data.subarray(base.data.length - suffix),
+    ]) : middle;
+    const xml = data.toString('utf8');
+    if (!xml.includes('<hierarchy') || !xml.endsWith('</hierarchy>')) throw new Error('invalid snapshot XML');
+    this.tree = length <= 4194304 ? { revision, data } : null;
+    return xml;
+  }
   async tap(x, y) { await this.cmd(`tap ${Math.round(x)} ${Math.round(y)}`); }
   async doubleTap(x, y) { await this.cmd(`dtap ${Math.round(x)} ${Math.round(y)}`); }
   async longPress(x, y, ms = 700) { await this.cmd(`long ${Math.round(x)} ${Math.round(y)} ${Math.round(ms)}`); }
@@ -285,6 +309,7 @@ export class OnDeviceServer {
   }
 
   async _cleanupTransport() {
+    this.tree = null;
     this.ready = false; this.ended = true;
     try { this.sock?.destroy(); } catch { /* gone */ }
     this.sock = null;

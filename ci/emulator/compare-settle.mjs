@@ -36,10 +36,39 @@ const phase = async (dir, sha, polling = false) => {
         cpuUs: used.user + used.system, rss: process.memoryUsage.rss() });
     }
     console.log('SETTLE_RESULT ' + JSON.stringify({ sha, polling, serial, api: 34, node: process.version, samples }));
-    return samples.reduce((sum, sample) => sum + sample.dumps, 0);
+    const server = device.server;
+    if (polling) server.incremental = false;
+    const cmd = server.cmd.bind(server);
+    let bytes = 0;
+    server.cmd = async (...args) => {
+      const result = await cmd(...args);
+      bytes = result.body.length;
+      return result;
+    };
+    const rows = [];
+    for (let i = 0; i < 100; i++) {
+      const start = performance.now(), cpu = process.cpuUsage();
+      const snap = await device.snapshot();
+      const elapsed = performance.now() - start, used = process.cpuUsage(cpu);
+      assert.equal(snap.via, 'server');
+      assert.ok(snap.items.some(item => item.text === 'Fixture confirmed'));
+      rows.push([elapsed, bytes, used.user + used.system, process.memoryUsage.rss()]);
+      if (rows.length % 20 === 0) console.log('TREE_RESULT ' + JSON.stringify({
+        sha, serial, api: 34, node: process.version, offset: i - 19, samples: rows.slice(-20),
+      }));
+    }
+    for (const format of ['png', 'jpeg', 'png']) {
+      const image = await device.screenshot({ format, maxWidth: 320 });
+      assert.equal(device.server, server);
+      if (format === 'png') assert.equal(image.readUInt32BE(16), 320);
+      else assert.equal(image.readUInt16BE(image.length - 2), 0xffd9);
+    }
+    return { dumps: samples.reduce((sum, sample) => sum + sample.dumps, 0),
+      bytes: rows.reduce((sum, row) => sum + row[1], 0) };
   } finally { await device.close(); }
 };
 const git = ref => String(execFileSync('git', ['rev-parse', ref])).trim();
 const baseline = await phase('.tmp/baseline', git('HEAD^1'), true);
 const candidate = await phase('.', git('HEAD'));
-assert.ok(candidate < baseline, 'event settling must reduce hierarchy dumps on the delayed fixture');
+assert.ok(candidate.bytes < baseline.bytes, 'incremental snapshots must reduce payload');
+assert.ok(candidate.dumps < baseline.dumps, 'event settling must reduce hierarchy dumps on the delayed fixture');
