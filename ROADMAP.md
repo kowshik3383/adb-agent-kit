@@ -1,44 +1,67 @@
 # Roadmap
 
-Prioritized by real-device impact, with the current state after v0.2.1. No dates; reorder as user feedback arrives.
+See the [verification record](AGENT_HANDOFF_AND_STATUS.md) and
+[Android evidence](docs/compatibility.md). An implemented subtask does
+not close its parent issue.
 
-## Recently completed
+## Available today
 
-- [x] Replay hard-fails on ambiguous selector matches instead of tapping the first match.
-- [x] Scaled-coordinate replay fallback is opt-in (`allowCoordinates:true`).
-- [x] `findMatches` + `AmbiguousSelectorError` exposed for callers.
-- [x] GitHub Actions test matrix across supported Node versions.
+- Replay rejects ambiguous healing targets, supports variables and requires
+  explicit coordinate fallback. Read-only step retries are opt-in.
+- The CLI runs flows and writes JSON or JUnit. DevicePool drains leases.
+- The client caches launch components and evicts failed starts. MCP caches
+  devices, expires idle connections and drains active calls at EOF.
+- ADBK/1 checks the server banner, token and ping. Startup is shared per
+  Device. The client attempts orphan cleanup and bounded reconnects.
+- Node 18/20/22/24 run lint, strict consumer checks, package installation
+  and tests. The Android fixture covers five emulator APIs.
+- Taps can wait for a named destination. Polling remains the default.
 
-## P0 — robustness of the fast path
+## Reliability and test coverage
 
-- [ ] **CI matrix for the on-device server.** Emulator images Android 8, 10, 12, 14, 16 + one OEM ROM. Verify `uiautomator runtest`, reflection into `UiAutomation`, token handshake, and automatic shell fallback.
-- [ ] **Server lifecycle hardening.** Detect orphan servers, version the protocol/jar, restart on crash, clean `adb forward` rules on process exit, and avoid duplicate servers after a killed MCP client.
-- [ ] **Settle correctness tests.** Assert that `tap()` returns only after the destination screen is visible for real transitions (not just a stable hash); add a timeout trace.
-- [ ] **Keystore / permission flows.** Helper for Android 13+ notification permission, runtime permission dialogs, and keyboard IME enable/select.
-- [ ] **Structured errors.** Stable error codes (`DEVICE_OFFLINE`, `SERVER_UNAVAILABLE`, `ELEMENT_NOT_FOUND`, `TIMEOUT`) for CI and agents.
+- [Owner device checks](https://github.com/kowshik3383/adb-agent-kit/issues/1)
+  include USB recovery, OEM restrictions, permissions and sustained use.
+- [Architecture](https://github.com/kowshik3383/adb-agent-kit/issues/2) and
+  [server lifecycle](https://github.com/kowshik3383/adb-agent-kit/issues/3)
+  still need consistent structured error coverage, killed-client recovery
+  and proof against duplicate starts across independent clients.
+- [Mock transport](https://github.com/kowshik3383/adb-agent-kit/issues/6)
+  needs more daemon restart and truncated shell coverage.
+  [Emulators](https://github.com/kowshik3383/adb-agent-kit/issues/7)
+  need simultaneous devices on one daemon and induced fallback.
+- Extend the [fixture](https://github.com/kowshik3383/adb-agent-kit/issues/8)
+  and [end-to-end suite](https://github.com/kowshik3383/adb-agent-kit/issues/9)
+  with login, duplicate labels, WebView, intentional failures, runtime
+  permission dialogs, notification permission, keyboard selection,
+  replay and a 1,000-action stress run.
 
-## P1 — latency
+## Performance and product work
 
-- [ ] **Event-driven settle.** Use `UiAutomation.waitForIdle` / accessibility events instead of polling full snapshots; target <150 ms tap+observe p95. Current tap p50 is ~1.2 s in the latest cold-state run.
-- [ ] **Incremental tree.** Send only changed nodes from the server (node ids + patches) after the first snapshot, or subscribe to accessibility events. Target <10 ms p95 for unchanged screens.
-- [ ] **Launch cache.** Cache `resolve-activity` per package for the session; try `am start -W` with a shorter wait and fall back only when it is not usable.
-- [ ] **Screenshot warm path.** Keep the server's `UiAutomation` connection hot; reuse a bitmap buffer. Target <30 ms for 360 px JPEG p95.
-- [ ] **Persistent MCP device cache.** Keep the server/forward alive across tool calls (already), and add a short idle timeout instead of relying on process exit.
+- [Performance](https://github.com/kowshik3383/adb-agent-kit/issues/4)
+  includes incremental trees, screenshot buffer reuse, MCP response size
+  and launch timing. [Event-driven settling](https://github.com/kowshik3383/adb-agent-kit/issues/23)
+  must preserve destination checks and timeout evidence. The Java idle
+  command exists but the JS settle loop still requests full snapshots.
+- [Comparisons](https://github.com/kowshik3383/adb-agent-kit/issues/10)
+  and [longer journeys](https://github.com/kowshik3383/adb-agent-kit/issues/22)
+  need larger matched samples, whole-tool resource accounting and a
+  comparable agent task before token comparisons.
+- [Agent work](https://github.com/kowshik3383/adb-agent-kit/issues/5)
+  includes richer stale-reference detection, recording review and retry
+  evidence. [Developer experience](https://github.com/kowshik3383/adb-agent-kit/issues/11)
+  includes explicit pool status in MCP and broader declaration coverage.
+- [Security](https://github.com/kowshik3383/adb-agent-kit/issues/12),
+  [release checks](https://github.com/kowshik3383/adb-agent-kit/issues/13)
+  and [documentation](https://github.com/kowshik3383/adb-agent-kit/issues/14)
+  still need privacy and shell audits, coverage reporting, performance
+  thresholds, version policy and more examples.
+- [APK server](https://github.com/kowshik3383/adb-agent-kit/issues/21),
+  [WebView or vision](https://github.com/kowshik3383/adb-agent-kit/issues/24)
+  and [MCP demo](https://github.com/kowshik3383/adb-agent-kit/issues/26)
+  remain separate proposals.
 
-## P2 — coverage and ergonomics
+## Unscheduled ideas
 
-- [ ] **iOS driver.** Implement `IosPlatform` on top of WebDriverAgent/XCUITest with the existing `Platform` methods (`snapshot`, `act`, `screenshot`, `controls`). Keep the current explicit stub until real device tests exist.
-- [ ] **Vision fallback (optional).** OCR or image matching for Canvas/WebGL/games where accessibility is empty; keep it off by default and label results.
-- [ ] **WebView selectors.** Expose accessibility nodes inside WebViews consistently; add `web_text`/`web_id` selectors if Chromium exposes them.
-- [ ] **Record/replay v2.** Parameterize recordings (`{{email}}`), capture waits and assertions, and add a diff review before saving.
-- [ ] **CLI + CI reporter.** `adb-agent run flow.json --junit out.xml` for pipelines; keep MCP as the agent surface.
-- [ ] **Multi-device MCP.** Expose the `DevicePool` through MCP tools with explicit device selection and per-device status.
-- [ ] **Stability/retry policy.** Opt-in retries for transient UI races with evidence, never blind retries of mutating actions.
-
-## P3 — nice to have
-
-- [ ] Accessibility audit mode (touch targets, labels, contrast).
-- [ ] Network/airplane/GPS/locale controls with restore.
-- [ ] Screen recording + trace viewer.
-- [ ] APK install/uninstall helpers and version pinning.
-- [ ] Optional APK-based server for ROMs without `uiautomator runtest`.
+iOS through WebDriverAgent, accessibility audits, reversible network, GPS
+and locale controls, recording and trace viewing, and APK management are
+unverified ideas without delivery commitments.
