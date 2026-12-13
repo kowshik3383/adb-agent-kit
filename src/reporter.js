@@ -1,3 +1,4 @@
+import { publicResult } from './privacy.js';
 const escapeXml = (s) => String(s)
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
@@ -6,6 +7,7 @@ const escapeXml = (s) => String(s)
   .replace(/'/g, '&apos;');
 
 export function toJsonReport(result) {
+  result = publicResult(result);
   return JSON.stringify({
     ok: !!result.ok,
     total: (result.results || []).length,
@@ -17,7 +19,7 @@ export function toJsonReport(result) {
 }
 
 export function toJunitXml(result, { suiteName = 'adb-agent-kit' } = {}) {
-  const results = result.results || [];
+  const results = publicResult(result).results || [];
   const failures = results.filter((r) => !r.ok).length;
   const totalSec = (results.reduce((a, r) => a + (r.ms || 0), 0) / 1000).toFixed(3);
   const cases = results.map((r, i) => {

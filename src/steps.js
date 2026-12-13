@@ -1,3 +1,4 @@
+import { publicResult } from './privacy.js';
 // One step vocabulary shared by scripts (library) and agents (MCP `act` tool).
 import { SEL_KEYS, diffSnapshots, formatDiff } from './ui.js';
 
@@ -86,6 +87,7 @@ export async function runSteps(d, steps, { stopOnError = true } = {}) {
 }
 
 export function formatResult(r) {
+  r = publicResult(r);
   const lines = r.results.map((x, i) => {
     const { action, ...rest } = x.step;
     const args = Object.entries(rest).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ');

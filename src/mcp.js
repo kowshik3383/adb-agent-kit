@@ -102,7 +102,7 @@ export const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        ...serialProp, path: pathProp, recording: { type: 'object', description: 'Inline recording (alternative to path).' },
+        ...serialProp, vars: { type: 'object', additionalProperties: { type: 'string' } }, path: pathProp, recording: { type: 'object', description: 'Inline recording (alternative to path).' },
         heal: { type: 'boolean' }, allowCoordinates: { type: 'boolean', description: 'Opt in to scaled-coordinate fallback when no unique selector is found. Off by default for safety.' }, stopOnError: { type: 'boolean' },
       },
     },
@@ -160,7 +160,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
       }
       if (name === 'replay') {
         if (!a.path && !a.recording) throw new Error('replay needs path or recording');
-        const r = await replaySteps(d, a.path || a.recording, { heal: a.heal !== false, allowCoordinates: a.allowCoordinates === true, stopOnError: a.stopOnError !== false });
+        const r = await replaySteps(d, a.path || a.recording, { vars: a.vars, heal: a.heal !== false, allowCoordinates: a.allowCoordinates === true, stopOnError: a.stopOnError !== false });
         const o = text(formatReplay(r)); if (!r.ok) o.isError = true; return o;
       }
       return { ...text(`unknown tool ${name}`), isError: true };

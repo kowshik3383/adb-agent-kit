@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import { writePrivate } from './privacy.js';
 import { adbAddress, listDevices, runShell, AdbError, ShellSession, ShellSessionError } from './protocol.js';
 import { OnDeviceServer } from './server.js';
 import { Metrics } from './metrics.js';
@@ -258,7 +258,7 @@ export class Device {
     this.metrics.record('screenshot', Date.now() - t0, { via, format, bytes: buf.length });
     if (opts.path != null) {
       if (typeof opts.path !== 'string' || !opts.path || opts.path.includes('\0')) throw new TypeError('invalid screenshot path');
-      fs.writeFileSync(opts.path, buf);
+      writePrivate(opts.path, buf);
       return buf;
     }
     return buf;
