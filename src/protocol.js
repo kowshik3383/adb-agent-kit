@@ -135,11 +135,12 @@ export async function listDevices(addr) {
 async function readV2(c, deadline) {
   const out = [], err = []; let code = null;
   for (;;) {
-    let h;
-    try { h = await c.read(5, remaining(deadline)); } catch (e) { if (/closed early/.test(e.message)) break; throw e; }
+    const h = await c.read(5, remaining(deadline));
     const id = h[0], len = h.readUInt32LE(1);
+    if (id === 3 && len !== 1 && len !== 4) throw new AdbError('invalid shell exit frame');
+    if (len > 64 * 1024 * 1024) throw new AdbError('oversized shell frame');
     const d = len ? await c.read(len, remaining(deadline)) : Buffer.alloc(0);
-    if (id === 1) out.push(d); else if (id === 2) err.push(d); else if (id === 3) { code = d[0]; break; }
+    if (id === 1) out.push(d); else if (id === 2) err.push(d); else if (id === 3) { code = len === 4 ? d.readUInt32LE() : d[0]; break; }
   }
   return { stdout: Buffer.concat(out), stderr: Buffer.concat(err), code, usedV2: true };
 }
@@ -177,7 +178,8 @@ export class ShellSession {
   }
 
   async open() {
-    if (this.opened) return this;
+    if (this.opened && !this.conn.ended && !this.conn.err) return this;
+    if (this.opened) this._kill();
     const c = await openTransport(this.addr, this.serial, this.timeout);
     try { await c.request('shell,v2,raw:sh', this.timeout); }
     catch (e) { c.close(); throw new ShellSessionError('device does not support an interactive shell: ' + e.message); }
@@ -208,10 +210,10 @@ export class ShellSession {
     const script = `printf '%s\\n' '${begin}'\n(\n${cmd}\n)\nprintf '%s\\n' "${end}$?"\n`;
     const h = Buffer.alloc(5); h[0] = 0; h.writeUInt32LE(Buffer.byteLength(script), 1);
     const deadline = Date.now() + timeout;
-    this.conn.sock.write(Buffer.concat([h, Buffer.from(script)]));
     const out = []; const err = [];
     let exitCode = null;
     try {
+      this.conn.sock.write(Buffer.concat([h, Buffer.from(script)]));
       for (;;) {
         const frame = await this._readFrame(deadline);
         if (frame.id === 1) {
@@ -219,28 +221,30 @@ export class ShellSession {
           const text = Buffer.concat(out).toString('utf8');
           const i = text.lastIndexOf(end);
           if (i >= 0) {
+            if (text.indexOf('\n', i + end.length) < 0) continue;
             const codeText = text.slice(i + end.length).split('\n')[0].trim();
+            if (!/^\d+$/.test(codeText)) throw new ShellSessionError('invalid exit marker');
             let body = text.slice(0, i);
             const b = body.indexOf(begin);
             if (b >= 0) body = body.slice(b + begin.length).replace(/^\r?\n/, '');
             body = body.replace(/\r?\n$/, '');
-            return { stdout: Buffer.from(body), stderr: Buffer.concat(err), code: codeText === '' ? null : Number(codeText), usedV2: true };
+            return { stdout: Buffer.from(body), stderr: Buffer.concat(err), code: Number(codeText), usedV2: true };
           }
         } else if (frame.id === 2) err.push(frame.data);
         else if (frame.id === 3) { exitCode = frame.data[0]; break; }
       }
-      this._kill();
       throw new ShellSessionError(`shell session closed (exit ${exitCode ?? '?'}) before the command completed`);
     } catch (e) {
-      if (e instanceof ShellSessionError) throw e;
       this._kill();
-      throw new ShellSessionError('shell session failed: ' + e.message);
+      throw new ShellSessionError('shell session failed: ' + e.message, { code: 'COMMAND_OUTCOME_UNKNOWN' });
     }
   }
 
   async _readFrame(deadline) {
     const h = await this.conn.read(5, remaining(deadline));
     const id = h[0], len = h.readUInt32LE(1);
+    if (id === 3 && len !== 1 && len !== 4) throw new AdbError('invalid shell exit frame');
+    if (len > 64 * 1024 * 1024) throw new AdbError('oversized shell frame');
     const data = len ? await this.conn.read(len, remaining(deadline)) : Buffer.alloc(0);
     return { id, data };
   }
