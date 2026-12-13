@@ -20,6 +20,18 @@ const xmlOf = (text) => {
 const KEYS = { back: 4, home: 3, enter: 66, tab: 61, delete: 67, backspace: 67, search: 84, menu: 82, recents: 187, power: 26,
   volume_up: 24, volume_down: 25, dpad_up: 19, dpad_down: 20, dpad_left: 21, dpad_right: 22, escape: 111, wakeup: 224 };
 
+function validateDestination(until) {
+  if (until == null) return;
+  const selector = typeof until === 'string' ? { text: until } : until;
+  const fields = Object.keys(selector).filter(key => key !== 'index');
+  const valid = fields.length && fields.every(key =>
+    ['text', 'textContains', 'id', 'desc'].includes(key) &&
+    typeof selector[key] === 'string' && selector[key].trim().length > 0);
+  if (!valid || (selector.index !== undefined && (!Number.isInteger(selector.index) || selector.index < 0))) {
+    throw new TypeError('invalid destination selector: use text, textContains, id or desc and an optional nonnegative index');
+  }
+}
+
 export class ElementNotFound extends Error {
   constructor(sel, snapshot, gone = false) {
     super(gone ? `element still present: ${JSON.stringify(sel)}` : `element not found: ${JSON.stringify(sel)}`);
@@ -270,6 +282,7 @@ export class Device {
   }
 
   async waitIdle({ stableMs = 300, timeout = 3000, minDelay = 0, until } = {}) {
+    validateDestination(until);
     if (minDelay) await sleep(minDelay);
     const end = Date.now() + timeout; let prev = null, since = 0, snap;
     for (;;) {
@@ -300,6 +313,7 @@ export class Device {
 
   // ---- act ----
   async tap(sel, o = {}) {
+    validateDestination(o.until);
     const n = await this._resolve(sel, o);
     await this._ensureServer();
     if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy));

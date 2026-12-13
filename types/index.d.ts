@@ -11,6 +11,11 @@ export interface Selector {
   index?: number;
 }
 
+type DestinationFields = Pick<Selector, 'text' | 'textContains' | 'id' | 'desc'>;
+export type Destination = string | (DestinationFields & { index?: number } & {
+  [K in keyof DestinationFields]-?: Required<Pick<DestinationFields, K>>
+}[keyof DestinationFields]);
+
 export interface ScreenSize {
   w: number;
   h: number;
@@ -74,6 +79,8 @@ export class Device {
     host?: string;
     port?: number;
     env?: Record<string, string | undefined>;
+    maxServerRestarts?: number;
+    serverRetryCooldownMs?: number;
     persistent?: boolean;
     backend?: BackendPreference;
   }): Promise<Device>;
@@ -84,8 +91,8 @@ export class Device {
   screenshot(opts?: { format?: 'png' | 'jpeg'; maxWidth?: number; quality?: number; path?: string }): Promise<Buffer>;
   screenSize(): Promise<ScreenSize>;
   waitFor(sel: Selector | string, opts?: { timeout?: number; interval?: number; gone?: boolean }): Promise<Record<string, unknown> | null>;
-  waitIdle(opts?: { stableMs?: number; timeout?: number; minDelay?: number; until?: Selector | string }): Promise<Snapshot & { settled: boolean }>;
-  tap(sel: Selector | string, opts?: { settle?: boolean; until?: Selector | string; stableMs?: number; settleTimeout?: number; timeout?: number; interval?: number }): Promise<Record<string, unknown>>;
+  waitIdle(opts?: { stableMs?: number; timeout?: number; minDelay?: number; until?: Destination }): Promise<Snapshot & { settled: boolean }>;
+  tap(sel: Selector | string, opts?: { settle?: boolean; until?: Destination; stableMs?: number; settleTimeout?: number; timeout?: number; interval?: number }): Promise<Record<string, unknown>>;
   doubleTap(sel: Selector | string, opts?: { settle?: boolean; stableMs?: number; settleTimeout?: number; timeout?: number }): Promise<Record<string, unknown>>;
   longPress(sel: Selector | string, opts?: { ms?: number; settle?: boolean; stableMs?: number; settleTimeout?: number; timeout?: number }): Promise<Record<string, unknown>>;
   type(value: string, opts?: { into?: Selector | string; submit?: boolean; timeout?: number; settle?: boolean }): Promise<Record<string, unknown>>;

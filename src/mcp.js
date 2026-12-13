@@ -11,6 +11,20 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.ur
 const serialProp = { serial: { type: 'string', description: 'Device serial. Optional if exactly one device is connected.' } };
 const pathProp = { type: 'string', description: 'Local file path.' };
 
+const destinationKeys = ['text', 'textContains', 'id', 'desc'];
+const nonblank = { type: 'string', pattern: '\\S' };
+const destination = {
+  description: 'tap or wait_idle: require this destination before reporting a stable screen.',
+  anyOf: [nonblank, {
+    type: 'object', additionalProperties: false,
+    properties: {
+      ...Object.fromEntries(destinationKeys.map(key => [key, nonblank])),
+      index: { type: 'integer', minimum: 0 },
+    },
+    anyOf: destinationKeys.map(key => ({ required: [key] })),
+  }],
+};
+
 export const TOOLS = [
   { name: 'list_devices', description: 'List Android devices/emulators visible to the ADB server.', inputSchema: { type: 'object', properties: {} } },
   {
@@ -31,7 +45,7 @@ export const TOOLS = [
             type: 'object',
             properties: {
               action: { type: 'string', enum: STEP_ACTIONS },
-              text: { type: 'string', description: 'Exact visible text or content-description (case-insensitive; falls back to contains for tap).' },
+              text: { type: 'string', description: 'Exact visible text or content-description (case-insensitive).' },
               textContains: { type: 'string' }, id: { type: 'string', description: 'resource-id or its short name' }, desc: { type: 'string' },
               ref: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, index: { type: 'number', description: 'Pick the nth match' },
               value: { type: 'string', description: 'type: text to enter' }, into: { description: 'type: selector (string text or object) of the field to focus first' }, submit: { type: 'boolean' },
@@ -40,6 +54,7 @@ export const TOOLS = [
               x1: { type: 'number' }, y1: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' }, ms: { type: 'number' },
               package: { type: 'string' }, permission: { type: 'string', description: 'e.g. android.permission.CAMERA' }, url: { type: 'string' },
               gone: { type: 'boolean', description: 'wait_for: wait until the element disappears' }, timeoutMs: { type: 'number' }, stableMs: { type: 'number' }, off: { type: 'boolean' },
+              until: destination, settleTimeout: { type: 'number', minimum: 0 },
               settle: { type: 'boolean', description: 'tap/type: set false to skip waiting for the UI to settle' },
               format: { type: 'string', enum: ['png', 'jpeg'], description: 'screenshot: output format' }, maxWidth: { type: 'number' }, quality: { type: 'number' }, path: pathProp,
               animations: { type: 'boolean' }, stayAwake: { type: 'boolean' }, wake: { type: 'boolean' }, unlock: { type: 'boolean' },
