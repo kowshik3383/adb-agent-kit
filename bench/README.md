@@ -24,3 +24,29 @@ Do not extrapolate these results to Android operations.
 
 The older bench-before.json and bench-after.json describe historical runs
 on a different host and phone. They are separate from this experiment.
+
+## API 34 fixture comparison
+
+From a checkout, dispatch the GitHub workflow with
+`gh workflow run benchmark.yml -f iterations=3 -f tools="adb kit appium maestro"`.
+Use 100 for longer campaigns. Split slow tools into separate runs if needed
+and report separate emulator instances. PR and push checks run two journeys
+for ADB and the kit. The raw artifact contains one FIXTURE_RESULT JSON line
+per tool. Only use a dedicated disposable emulator. The runner changes its
+resolution, density and keyboard settings and clears the fixture's data.
+
+The workflow builds one APK and runs the tools in the requested order on
+one Pixel 6 x86_64 emulator, 1080×2400 at 420 dpi. Each journey force-stops
+the fixture before timing. Cold means the first journey for a tool, including
+client initialization. Warm journeys reuse sessions where supported. All
+launches start a fresh app process. Maestro starts a CLI process per step.
+Appium server startup and tool installation are outside the timer.
+
+Each journey checks the ready label, retrieves the hierarchy twice around
+a lookup, taps through a delayed transition, checks PNG signature and width,
+scrolls row zero out of view, and verifies typed text. A failed step ends
+that journey. Missing later operations have no sample. The summary reports
+attempts, failures and nearest-rank p50/p95/p99 ms over successful samples.
+CPU µs and RSS bytes refer only to the Node harness, excluding external
+processes and the emulator. No language model participates, so token costs
+are inapplicable. Short runs check functionality, not reliable tail latency.
