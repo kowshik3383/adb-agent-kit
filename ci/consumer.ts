@@ -1,4 +1,4 @@
-import { Device, type Snapshot, ShellSessionError } from 'adb-agent-kit';
+import { Device, DevicePool, type Snapshot, ShellSessionError } from 'adb-agent-kit';
 
 export async function capture(serial: string): Promise<Buffer> {
   const device = await Device.connect({ serial, backend: 'auto' });
@@ -22,3 +22,21 @@ new Device().tap({ ref: 'one' });
 new Device().waitIdle({ until: { ref: 1 } });
 // @ts-expect-error Index alone does not identify a destination.
 new Device().tap('Save', { until: { index: 1 } });
+
+
+export async function checkPool(serials: string[]): Promise<string[]> {
+  const pool = await DevicePool.connect({ serials, concurrency: 2, backend: 'auto' });
+  try {
+    const lease = pool.acquire();
+    try {
+      await lease.device.snapshot();
+    } finally {
+      lease.release();
+    }
+    const results = await pool.runOnAll(async device => (await device.snapshot()).hash);
+    return Array.from(results, ([serial, result]) =>
+      result.ok ? result.value : serial + ': ' + result.error);
+  } finally {
+    await pool.close();
+  }
+}
