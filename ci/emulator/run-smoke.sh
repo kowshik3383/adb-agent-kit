@@ -22,3 +22,4 @@ fi
 adb -s "$ANDROID_SERIAL" shell am force-stop io.adbk.smoke
 node ci/emulator/smoke.mjs
 test "$(adb forward --list)" = "$before"
+if [[ ${EXPECTED_API:-} == 34 ]]; then bash ci/emulator/peer.sh; fi

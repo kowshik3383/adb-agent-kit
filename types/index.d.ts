@@ -109,11 +109,20 @@ export class Device {
   close(): Promise<void>;
 }
 
+export type PoolResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
 export class DevicePool {
-  static connect(opts?: { serials?: string[]; host?: string; port?: number; maxConnectConcurrency?: number }): Promise<DevicePool>;
-  acquire(opts?: { serial?: string; timeoutMs?: number }): Promise<{ device: Device; release: () => void }>;
-  runOnAll<T>(fn: (d: Device) => Promise<T>, opts?: { concurrency?: number }): Promise<Array<{ serial: string; ok: boolean; value?: T; error?: Error }>>;
-  status(): Array<{ serial: string; busy: boolean }>;
+  constructor(devices: Iterable<Device>);
+  static connect(opts: Omit<NonNullable<Parameters<typeof Device.connect>[0]>, 'serial'> & {
+    serials: string[];
+    concurrency?: number;
+  }): Promise<DevicePool>;
+  readonly size: number;
+  readonly available: Device[];
+  readonly closed: boolean;
+  acquire(opts?: { serial?: string }): { device: Device; release: () => void };
+  run<T>(fn: (d: Device) => T | Promise<T>, opts?: { serial?: string }): Promise<T>;
+  runOnAll<T>(fn: (d: Device) => T | Promise<T>, opts?: { concurrency?: number }): Promise<Map<string, PoolResult<T>>>;
   close(): Promise<void>;
 }
 
