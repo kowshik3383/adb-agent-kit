@@ -82,7 +82,6 @@ test('OnDeviceServer removes adb forward on command failure and close', async ()
   s._readLine = async () => { throw new Error('socket reset'); };
 
   await assert.rejects(() => s.cmd('ping'), /socket reset/);
-  await new Promise((r) => setTimeout(r, 30));
   assert.equal(s.ready, false);
   assert.equal(s.localPort, null);
   assert.ok(adbCommands.includes('host:killforward:tcp:17999'));
