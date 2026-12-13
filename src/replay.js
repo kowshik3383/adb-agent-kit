@@ -129,28 +129,16 @@ function healAim(step, target, snap, recScreen, { allowCoordinates = false } = {
   throw new Error('replay target not found; coordinate fallback is disabled (pass allowCoordinates:true to opt in)');
 }
 
-function coordinateAim(step, target, snap, recScreen) {
-  const kind = target.kind || 'main';
-  if (!target.at || !recScreen?.w || !snap.screen.w) return false;
-  const x = Math.round(target.at.x * (snap.screen.w / recScreen.w));
-  const y = Math.round(target.at.y * (snap.screen.h / recScreen.h));
-  clearAim(step, kind);
-  applyAim(step, kind, { x, y });
-  return true;
-}
-
 function substituteVars(val, vars) {
   if (typeof val === 'string') {
     return val.replace(/\{\{([A-Za-z0-9_.-]+)\}\}/g, (_, k) => {
-      if (!(k in vars)) throw new Error(`missing replay variable: {{${k}}}`);
+      if (!Object.hasOwn(vars, k)) throw new Error(`missing replay variable: {{${k}}}`);
       return String(vars[k]);
     });
   }
   if (Array.isArray(val)) return val.map((v) => substituteVars(v, vars));
   if (val && typeof val === 'object') {
-    const out = {};
-    for (const [k, v] of Object.entries(val)) out[k] = substituteVars(v, vars);
-    return out;
+    return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, substituteVars(v, vars)]));
   }
   return val;
 }
@@ -165,9 +153,8 @@ export async function replaySteps(device, recording, { heal = true, allowCoordin
     delete rawStep.ok; delete rawStep.detail; delete rawStep.error; delete rawStep.screenAtFailure; delete rawStep.target; delete rawStep.targetKind;
     const step = substituteVars(rawStep, vars);
     const target = saved.target;
-    let snap = null;
     if (heal && target) {
-      snap = await ensureSnapshot(device);
+      const snap = await ensureSnapshot(device);
       try {
         const h = healAim(step, target, snap, target.screen || rec.screen, { allowCoordinates });
         if (h) healed.push({ step: i, action: step.action, ...h });
@@ -183,15 +170,7 @@ export async function replaySteps(device, recording, { heal = true, allowCoordin
       const detail = await runStep(device, step);
       results.push({ step, ok: true, ms: Date.now() - t0, detail });
     } catch (e) {
-      if (heal && allowCoordinates && target && !step.x && !step.y && coordinateAim(step, target, snap || await ensureSnapshot(device), target.screen || rec.screen)) {
-        try {
-          const detail = await runStep(device, step);
-          healed.push({ step: i, action: step.action, method: 'coordinates-retry', at: { x: step.x, y: step.y } });
-          results.push({ step, ok: true, ms: Date.now() - t0, detail, retried: true });
-          if (i < rec.steps.length - 1 && rec.steps[i + 1].target) await device.snapshot();
-          continue;
-        } catch (e2) { /* report the retry failure below */ void e2; }
-      }
+      // The input may already have succeeded before a destination wait failed.
       ok = false;
       results.push({ step, ok: false, ms: Date.now() - t0, error: e.message });
       if (stopOnError) break;

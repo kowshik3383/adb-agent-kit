@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { adbAddress, listDevices, runShell, AdbError, ShellSession, ShellSessionError } from './protocol.js';
@@ -328,8 +329,9 @@ export class Device {
   async _resolve(sel, o) {
     if (sel && typeof sel === 'object' && sel.x != null && sel.y != null) return { cx: nonnegative(sel.x, 'x'), cy: nonnegative(sel.y, 'y'), text: '', desc: `(${sel.x},${sel.y})` };
     if (sel && typeof sel === 'object' && sel.ref != null) {
-      const n = this._last?.items[sel.ref];
-      if (!n) {
+      const n = Number.isSafeInteger(sel.ref) && this._last?.items[sel.ref];
+      const current = n && (await this.snapshot()).items[sel.ref];
+      if (!n || !isDeepStrictEqual(n, current)) {
         const err = new Error(`ref ${sel.ref} is stale or not in the last snapshot (items: ${this._last?.items.length ?? 0}); take a new snapshot or use text/id`);
         err.code = 'STALE_REF';
         throw err;
