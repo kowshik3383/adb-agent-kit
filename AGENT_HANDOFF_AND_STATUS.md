@@ -20,9 +20,21 @@ notes are superseded by this evidence. No npm release was made.
 | Reproducible 400-journey report | [38](https://github.com/kowshik3383/adb-agent-kit/pull/38) | 59b0024e6b759567a9a3a69b73c55933d27f0013 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49057073444) |
 | Server setup listener cleanup | [39](https://github.com/kowshik3383/adb-agent-kit/pull/39) | 34865838aa29b1318b806cfaa4b524aa4c7e1ea7 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49057447133), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49057447153) |
 | Destination contract | [40](https://github.com/kowshik3383/adb-agent-kit/pull/40) | 5b6ec09ddb8d47a0979f566ea9021c752eb832ad | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49058087490), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49058087567) |
+| Verification record | [41](https://github.com/kowshik3383/adb-agent-kit/pull/41) | 3f7dd4ffe123e98bc65d43dc684cc2823400c660 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49058503787) |
+| Event settling | [42](https://github.com/kowshik3383/adb-agent-kit/pull/42) | 0d5bcf31f641ea9b5b18724d30ab99baf7dbcd50 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49083470019), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49083470031) |
+| Shared ADB daemon | [43](https://github.com/kowshik3383/adb-agent-kit/pull/43) | d93d7641ec07cdd5d9db3950e4b10a438fe08514 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49084182631), [Android cancelled](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49084182599) |
+| Bound peer shutdown | [44](https://github.com/kowshik3383/adb-agent-kit/pull/44) | ced12ca5bba69a75d8bd934e81c225d7153e369f | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49087277232), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49087277275) |
+| Offline journey and mixed stress | [45](https://github.com/kowshik3383/adb-agent-kit/pull/45) | 726c2ed5ca73c6332665fb4f808ae2cce372ef68 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49088538170), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49088538436) |
+| Incomplete shell responses | [46](https://github.com/kowshik3383/adb-agent-kit/pull/46) | daeac57ddc142a92ae14d610b8efa69e6c3d591f | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49089880717), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49089880886) |
+| Replay and stale references | [47](https://github.com/kowshik3383/adb-agent-kit/pull/47) | 2e1bade61ccb60e6675e13f9e226e13387ced803 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49091086800), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49091086823) |
+| Coverage and polling control | [48](https://github.com/kowshik3383/adb-agent-kit/pull/48) | c2742151246fe9c13dc5e092e787e93e54f43416 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49092433801), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49092433820) |
 
-The last runtime commit above passed 100 local tests on Node 24.22.3.
-All four Node lanes and five emulator jobs passed on that exact merge.
+The #43 API 34 job stalled during peer shutdown after the assertions.
+The rerun also failed to complete. #44 bounded the wait and passed the
+five-image matrix, including the peer test. The #48 tree passed 116 local
+tests and the full matrix. Node 24.22.3 measured 90.96% source lines,
+77.71% branches and 80.74% functions locally with `npm run coverage`.
+The Node 24 workflow saves coverage.info as source-coverage.
 
 ## Reproducing the evidence
 
@@ -46,14 +58,15 @@ lines in its linked Actions log. The regression regenerates the aggregate.
 
 ## Remaining work
 
-[Issue 25](https://github.com/kowshik3383/adb-agent-kit/issues/25) was
-closed after the consumer checks and five-API fixture passed. Use the
-[roadmap](ROADMAP.md) for open work. In particular, test multiple devices
-on the same daemon, induced daemon loss, mixed-action stress and extended
-fixture flows. Profile event-driven settling against a visible destination
-before changing defaults. A separate agent-driven experiment needs a
-fixed prompt and tokenizer. The direct drivers do not generate tokens.
-Whole-tool CPU and peak memory still require measurements outside Node.
+Issues #6, #7, #8 and #25 are closed. See the [roadmap](ROADMAP.md).
+The API 34 stress test has 500 taps and 500 matching reads. Extend it to
+keyboard selection and system permission dialogs. Test unexpected process
+death across independent clients. Audit screenshots, reports and recordings
+for sensitive data. Verify the other release checks without publishing.
+[Event settling](bench/investigation.md) reduced dumps on a delayed screen.
+Measure immediate transitions and longer matched journeys with whole-tool
+CPU and peak memory. Token accounting needs a fixed agent task and
+tokenizer. The direct drivers do not generate agent tokens.
 
 Keep [physical validation](https://github.com/kowshik3383/adb-agent-kit/issues/1)
 with the owner. No new phone or OEM support claim is warranted. No

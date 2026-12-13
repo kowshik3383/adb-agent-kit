@@ -21,14 +21,18 @@ separate Git SHAs and separate raw records.
   a 3.3 ms median while the raw driver, including a CLI process, dump,
   file read and parse, had a 2,000.2 ms median. These paths do different
   work. Neither number measures a single network round trip.
-- **Settling.** The JS loop checks hashes at 40 ms intervals after each
-  completed dump. The Java idle command calls UiAutomation.waitForIdle
-  with a 200 ms quiet window. An idle source screen can precede the
-  fixture's 500 ms transition. Replacing the destination check with
-  that command would permit premature success. An event-driven candidate
-  must still verify the destination, bound its total wait and handle
-  missing events and a dead server. Compare dumps per action and the
-  same journey before accepting it. The warm tap p95 here was 1,052.3 ms.
+- **Settling.** On [API 34](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49083470031/job/150983485516)
+  each warm server tapped after ten independent app launches. All 20
+  taps observed the requested destination after the 500 ms fixture delay.
+  Reproduce with the API 34 job of emulator.yml at 0d5bcf3, which runs
+  ci/emulator/compare-settle.mjs against the first parent and candidate.
+  [Raw samples](results/settle-api34.json) include exact commits and Node
+  version. Polling used 155 dumps and event settling used 20. Nearest-rank
+  p50/p95/p99 in ms were 894.53/959.51/959.51 and 851.92/937.57/937.57.
+  Median Node CPU fell from 11,960 to 2,833 µs. Median sampled Node RSS
+  rose from 61,431,808 to 63,037,440 bytes. These are small sequential
+  samples. They exclude launch, server startup and Android resource use.
+  The last two percentiles are maxima. No cold-start gain is established.
 - **Incremental updates.** References currently enumerate filtered nodes
   in the most recent snapshot. They cannot safely identify nodes across
   insertions. A delta protocol needs versioned baselines and a full
