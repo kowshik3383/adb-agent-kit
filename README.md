@@ -135,11 +135,11 @@ targeting the same serial. The server owns temporary files on that device.
 
 ## How it works
 
-1. **Persistent shell session.** `ShellSession` opens `shell,v2,raw:sh` once, writes commands as stdin frames and reads stdout/stderr/exit frames. Commands are serialized; a command timeout or closed socket invalidates the session. This removes the repeated host handshake/process cost.
+1. **Persistent shell session.** `ShellSession` opens `shell,v2,raw:sh` once, writes commands as stdin frames and reads stdout/stderr/exit frames. Commands are serialized; a command timeout or closed socket invalidates the session. If a dispatched command loses its response, inspect the device before retrying. `COMMAND_OUTCOME_UNKNOWN` means it may already have run.
 2. **On-device UiAutomator server.** `assets/adbk-server.jar` is a dex jar built from `android-server/` with `javac` + `d8` (no Gradle, no APK). It is pushed with ADB sync where supported, falling back to a chunked base64 shell write on newer adbd variants that reject the legacy `SEND` framing (observed on Android 16), started with the legacy `uiautomator runtest` launcher, and reached through an ADB TCP forward protected by a random token file. It provides raw accessibility XML, direct motion events, key events, Unicode text via `ACTION_SET_TEXT`, on-device JPEG/PNG scaling, and `UiAutomation.waitForIdle`. The client requests a serial-specific forward without rebinding an occupied port. It verifies ADBK/1, a token and a ping. Auto mode can fall back on startup or a failed read. A failed server mutation is surfaced to avoid duplicating actions.
 3. **Compact snapshots and diffs.** XML is parsed into interesting elements only (`text`, `desc`, `id`, clickable/scrollable/checkable), assigned refs, and rendered as one line per element. `diffSnapshots` reports added/removed/changed elements; actions that settle leave a fresh snapshot so agents usually pay once per action.
-4. **Auto-wait.** Taps, launches and server-backed text entry can poll the snapshot hash for stability. A destination selector adds a visibility condition. `wait_for` polls for an element, optionally for it to disappear.
-5. **Record/replay with safety rails.** `recordSteps` saves the step plus a stable target (`id`, `text`, `desc`, coordinates, screen size). `replaySteps` first retries the original selector, then unique id/text/desc candidates. An ambiguous selector is never executed: replay tries a unique saved target and otherwise fails with `AMBIGUOUS_SELECTOR` instead of guessing. Scaled-coordinate fallback happens only when `allowCoordinates:true`, and every healing decision is reported.
+4. **Auto-wait.** With a current server, the client waits for accessibility events and a quiet interval, then checks fresh XML. Shell and older servers use snapshot hashes. A destination selector adds a visibility condition. `wait_for` polls for an element, optionally for it to disappear.
+5. **Record/replay with safety rails.** `recordSteps` saves the step plus a stable target (`id`, `text`, `desc`, coordinates, screen size). `replaySteps` first retries the original selector, then unique id/text/desc candidates. An ambiguous selector is never executed: replay tries a unique saved target and otherwise fails with `AMBIGUOUS_SELECTOR` instead of guessing. Scaled coordinates require `allowCoordinates:true` and are considered only before dispatch. A failed destination wait never triggers another tap. Reference actions check a fresh snapshot and reject changed nodes with `STALE_REF`. Refresh the snapshot and choose the target again. Identical replacements can still look unchanged.
 6. **Test conditions.** Animations off, stay-awake, wake, keyguard dismissal, orientation, immersive mode. Package-level `clear`/`grant`/`revoke`.
 7. **Multi-device and platforms.** `DevicePool` hands out free devices round-robin and runs jobs concurrently. `src/platform.js` defines a platform-neutral facade; Android is implemented, iOS is an explicit stub (`UnsupportedPlatformError`) with the same methods so a WebDriverAgent backend can be added without changing callers.
 
@@ -195,7 +195,7 @@ with `adb-agent run flow.json --serial emulator-5554 --junit results.xml`.
 
 ### Waiting for navigation
 
-A stable hash can still describe the source screen. For a known transition,
+A quiet interval can still leave the source screen visible. For a known transition,
 use `await d.tap('Save', { until: { text: 'Saved' }, settleTimeout: 5000 })`
 or add `until` to a `tap` or `wait_idle` step. Use `text`, `textContains`, `id` or `desc` and an optional index.
 Coordinates and refs cannot identify a destination. The destination

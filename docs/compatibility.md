@@ -29,8 +29,13 @@ and [Quickstep](https://github.com/kowshik3383/adb-agent-kit/actions/runs/490552
 dialogs. The latter took three attempts. PR #36 added a broadcast-idle check
 and a narrowly scoped startup guard for these English OS dialogs. All
 five jobs above passed on the first attempt. Use
-`gh workflow run emulator.yml --ref main` to repeat. Each job has one
-emulator. Serial routing on a shared daemon has mock coverage only.
+`gh workflow run emulator.yml --ref main` to repeat. The [extended matrix](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49088538436)
+also ran two API 34 emulators on one ADB daemon. Independent sessions
+used separate forwards and Unicode values. The API 34 journey covered
+grant and revoke, invalid and valid login, duplicate labels, replay,
+double tap, long press and 500 taps each followed by a matching read.
+The offline WebView exposed article text on this image. Other pages,
+cross-origin content and OEM WebViews can expose different trees.
 
 ## Physical devices and limitations
 
