@@ -3,7 +3,7 @@ const ENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "
 const dec = (s) => s.replace(/&(?:amp|lt|gt|quot|apos);|&#(\d+);|&#x([0-9a-f]+);/gi,
   (m, d, h) => (d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : ENT[m.toLowerCase()]));
 
-function attrs(s) { const o = {}, re = /([\w:.-]+)="([^"]*)"/g; let m; while ((m = re.exec(s))) o[m[1]] = dec(m[2]); return o; }
+function attrs(s) { const o = {}, re = /([\w:.-]+)="([^"]*)"/g; let m; while ((m = re.exec(s))) o[m[1]] = m[2].includes('&') ? dec(m[2]) : m[2]; return o; }
 
 export function parseHierarchy(xml) {
   const end = xml.indexOf('</hierarchy>');
