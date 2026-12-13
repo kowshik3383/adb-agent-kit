@@ -8,8 +8,11 @@ const device = await Device.connect({ serial, backend: 'server' });
 const start = () => device.runOk('am start -W -n io.adbk.smoke/.JourneyActivity');
 const wait = text => device.waitFor({ text }, { timeout: 10000 });
 try {
+  console.log('Fixture clear');
   await device.clear(pkg);
+  console.log('Fixture grant');
   await device.grant(pkg, permission);
+  console.log('Launch JourneyActivity');
   await start();
   await wait('Permission granted');
   const rival = await Device.connect({ serial, backend: 'server' });
@@ -25,8 +28,10 @@ try {
   assert.notEqual(device.server, lost);
   assert.equal(lost.localPort, null);
   console.log('Verified exclusive ownership and recovery after transport loss');
+  console.log('Fixture revoke');
   await device.revoke(pkg, permission);
   await device.runOk('am force-stop io.adbk.smoke');
+  console.log('Launch JourneyActivity');
   await start();
   await wait('Permission denied');
   await device.tap('Request camera', { until: { id: 'permission_deny_button' }, settleTimeout: 10000 });
@@ -80,6 +85,16 @@ try {
     assert.equal(snap.text, 'Count ' + i);
     assert.equal(device.server, server);
     assert.equal(server.waiters.length, 0);
+  }
+  for (let i = 501; i <= 600; i++) {
+    const text = 'Count ' + i;
+    const start = performance.now(), cpu = process.cpuUsage();
+    const result = await device.tap(point, { until: { text }, stableMs: 40 });
+    const elapsed = performance.now() - start, used = process.cpuUsage(cpu);
+    assert.equal(result.settled, true);
+    assert.ok(device._last.items.some(item => item.text === text));
+    assert.equal(device.server, server);
+    console.log('COUNTER_RESULT ' + JSON.stringify([i, elapsed, used.user + used.system, process.memoryUsage.rss()]));
   }
   console.log('Verified 500 taps and 500 matching reads on API 34');
   await device.tap('Open page', { until: 'Page offline', settleTimeout: 15000 });
