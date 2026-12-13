@@ -32,3 +32,10 @@ test('cleanup never uses broad process matching or unchecked pid substitution', 
   assert.doesNotMatch(calls.join(' '), /pkill|kill \$\(cat/);
   assert.match(calls.join(' '), /cmdline/);
 });
+
+test('same serial on two independent ADB endpoints does not contend', async t => {
+  const servers = [5037, 5038].map(port => new OnDeviceServer({ serial: 'emu-5554', addr: { host: '127.0.0.1', port } }));
+  for (const server of servers) server._ensureImpl = async () => {};
+  t.after(() => Promise.all(servers.map(server => server.close())));
+  await Promise.all(servers.map(server => server.ensure()));
+});

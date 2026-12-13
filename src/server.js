@@ -35,7 +35,10 @@ export class OnDeviceServer {
     // A kernel-owned lease disappears on process death. Never probe or
     // evict another listener when the serial's port is occupied.
     if (!this.lease) {
-      const port = 20000 + crypto.createHash('sha256').update(String(this.d.serial)).digest().readUInt16BE() % 12000;
+      const { host = '127.0.0.1', port: daemon = 5037 } = this.d.addr ?? {};
+      const endpoint = ['localhost', '::1'].includes(host) ? '127.0.0.1' : host;
+      const key = JSON.stringify([endpoint, daemon, this.d.serial]);
+      const port = 20000 + crypto.createHash('sha256').update(key).digest().readUInt16BE() % 12000;
       const lease = net.createServer(socket => socket.destroy());
       await new Promise((resolve, reject) => {
         const fail = error => {
