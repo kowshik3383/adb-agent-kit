@@ -38,3 +38,9 @@ test('enabled elements are preferred; empty selector throws', () => {
   assert.throws(() => findNode(items, {}), /empty selector/);
 });
 test('describe is compact', () => assert.match(describe({ ...items.find((n) => n.id.endsWith('log_btn')) }), /^\[\d+\] button "Log 2 activities" #log_btn \{tap\} @540,1800$/));
+
+test('plain, Unicode and entity attributes preserve exact decoding', () => {
+  const [node] = parseHierarchy('<node text="東京 > Café" content-desc="A &amp; B &#x1F680; &#10; &amp;lt;" bounds="[0,0][1,1]" />');
+  assert.equal(node.text, '東京 > Café');
+  assert.equal(node.desc, 'A & B 🚀 \n &lt;');
+});
