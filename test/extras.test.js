@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startMockAdb, tree } from './mock-adb.js';
-import { parseHierarchy, diffSnapshots, findMatches, findNode } from '../src/ui.js';
+import { parseHierarchy, diffSnapshots, findMatches } from '../src/ui.js';
 import { percentile, summarize } from '../src/metrics.js';
 import { Device } from '../src/device.js';
 import { ShellSession } from '../src/protocol.js';

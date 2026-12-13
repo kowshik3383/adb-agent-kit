@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { adbAddress, listDevices, runShell, AdbError, ShellSession, ShellSessionError } from './protocol.js';
 import { OnDeviceServer } from './server.js';
 import { Metrics } from './metrics.js';
-import { parseHierarchy, isInteresting, compact, pickApp, findNode, describe, diffSnapshots, formatDiff } from './ui.js';
+import { parseHierarchy, isInteresting, compact, pickApp, findNode, describe, diffSnapshots } from './ui.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PKG = /^[A-Za-z0-9._]+$/;

@@ -5,7 +5,6 @@ import { runStep } from './steps.js';
 import { findNode, findMatches, describe, AmbiguousSelectorError } from './ui.js';
 
 const SEL = ['text', 'textContains', 'id', 'desc', 'index'];
-const MUTATING = new Set(['tap', 'double_tap', 'long_press', 'type', 'key', 'scroll', 'swipe', 'launch', 'open_url', 'clear', 'grant', 'revoke', 'controls', 'animations']);
 
 const selectorOf = (o) => {
   const sel = {};

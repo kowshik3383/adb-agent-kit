@@ -1,6 +1,6 @@
 export { Device, ElementNotFound } from './device.js';
 export { runSteps, runStep, formatResult, STEP_ACTIONS } from './steps.js';
-export { listDevices, adbAddress, AdbError, runShell, ShellSession, pushFile, forward, removeForward } from './protocol.js';
+export { listDevices, adbAddress, AdbError, ShellSessionError, runShell, ShellSession, pushFile, forward, removeForward } from './protocol.js';
 export { parseHierarchy, findNode, findMatches, AmbiguousSelectorError, diffSnapshots, formatDiff } from './ui.js';
 export { createMcpServer, TOOLS } from './mcp.js';
 export { OnDeviceServer } from './server.js';
