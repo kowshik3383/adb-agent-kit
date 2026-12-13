@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: ${{ fromJSON(github.event_name != 'pull_request' && '[26,29,31,34,36]' || '[34]') }}
+        api-level: ${{ fromJSON(github.event_name != 'pull_request' && '[26,29,31,34,36]' || '[34,36]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
