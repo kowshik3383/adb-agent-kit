@@ -8,7 +8,7 @@ mkdir -p "$out/classes" "$out/dex"
 out="$(cd "$out" && pwd)"
 tools="$sdk/build-tools/34.0.0"
 platform="$sdk/platforms/android-34/android.jar"
-javac --release 8 -classpath "$platform" -d "$out/classes" "$here/MainActivity.java"
+javac --release 8 -classpath "$platform" -d "$out/classes" "$here/MainActivity.java" "$here/JourneyActivity.java"
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$tools/d8" --lib "$platform" --min-api 26 --output "$out/dex" "$out/classes.jar"
 "$tools/aapt2" link --manifest "$here/AndroidManifest.xml" -I "$platform" \
