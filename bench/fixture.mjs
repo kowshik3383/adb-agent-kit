@@ -9,7 +9,7 @@ const [tool, count = '100'] = process.argv.slice(2);
 const iterations = Number(count);
 const serial = process.env.ANDROID_SERIAL;
 assert.match(serial ?? '', /^emulator-\d+$/);
-assert.ok(Number.isInteger(iterations) && iterations > 0 && iterations <= 100);
+assert.ok(Number.isInteger(iterations) && iterations > 0 && iterations <= 100, 'iterations must be an integer from 1 to 100');
 assert.ok(['kit', 'adb', 'appium', 'maestro'].includes(tool));
 const run = (bin, ...args) => execFileSync(bin, args, { timeout: 90000, maxBuffer: 16000000 });
 const adb = (...args) => run('adb', '-s', serial, ...args);

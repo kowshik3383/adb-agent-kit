@@ -31,7 +31,7 @@ From a checkout, dispatch the GitHub workflow with
 `gh workflow run benchmark.yml -f iterations=3 -f tools="adb kit appium maestro"`.
 Use 100 for longer campaigns. Split slow tools into separate runs if needed
 and report separate emulator instances. PR and push checks run two journeys
-for ADB and the kit. The raw artifact contains one FIXTURE_RESULT JSON line
+for all four tools. The raw artifact contains one FIXTURE_RESULT JSON line
 per tool. Only use a dedicated disposable emulator. The runner changes its
 resolution, density and keyboard settings and clears the fixture's data.
 

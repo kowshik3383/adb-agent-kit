@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 90
     env:
       ITERATIONS: ${{ inputs.iterations || '2' }}
-      TOOLS: ${{ inputs.tools || 'adb kit' }}
+      TOOLS: ${{ inputs.tools || 'adb kit appium maestro' }}
       ANDROID_SERIAL: emulator-5554
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
