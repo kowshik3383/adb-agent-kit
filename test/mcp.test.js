@@ -6,11 +6,16 @@ import { startMockAdb, tree } from './mock-adb.js';
 
 const BTN = { text: 'Log 2 activities', id: 'com.demo:id/log_btn', cls: 'android.widget.Button', clickable: true, bounds: [100, 1700, 980, 1900] };
 
-test('MCP server: initialize, list tools, act, snapshot, error evidence', async () => {
+test('MCP server: initialize, list tools, act, snapshot, error evidence', { timeout: 30000 }, async t => {
   const m = await startMockAdb({ handler: (c) => (c.startsWith('uiautomator dump') ? tree([BTN]) : '') });
   const p = spawn('node', ['bin/adb-agent-mcp.js'], { env: { ...process.env, ANDROID_ADB_SERVER_PORT: String(m.port) }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const exited = new Promise(resolve => p.once('exit', resolve));
+  t.after(async () => {
+    if (p.exitCode === null && p.signalCode === null) p.kill();
+    await m.close();
+  });
   const rl = readline.createInterface({ input: p.stdout }); const waiting = new Map();
-  rl.on('line', (l) => { const msg = JSON.parse(l); waiting.get(msg.id)?.(msg); });
+  rl.on('line', (l) => { const msg = JSON.parse(l); waiting.get(msg.id)?.(msg); waiting.delete(msg.id); });
   let id = 0;
   const rpc = (method, params) => new Promise((res) => { const i = ++id; waiting.set(i, res); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: i, method, params }) + '\n'); });
 
@@ -33,5 +38,5 @@ test('MCP server: initialize, list tools, act, snapshot, error evidence', async 
   assert.equal(bad.isError, true); assert.match(bad.content[0].text, /FAILED[\s\S]*Screen:[\s\S]*Log 2 activities/);
 
   assert.equal((await rpc('nope')).error.code, -32601);
-  p.stdin.end(); await new Promise((r) => p.on('exit', r)); await m.close();
+  p.stdin.end(); assert.equal(await exited, 0);
 });
