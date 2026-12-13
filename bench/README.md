@@ -27,6 +27,8 @@ on a different host and phone. They are separate from this experiment.
 
 ## API 34 fixture comparison
 
+[Read the 100-journey comparison and raw evidence](API34.md).
+
 From a checkout, dispatch the GitHub workflow with
 `gh workflow run benchmark.yml -f iterations=3 -f tools="adb kit appium maestro"`.
 Use 100 for longer campaigns. Split slow tools into separate runs if needed
