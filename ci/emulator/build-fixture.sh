@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Match the tested javac version when multiple JDKs are installed on Actions.
+if [[ -n ${JAVA_HOME_17_X64:-} ]]; then
+  export JAVA_HOME="$JAVA_HOME_17_X64"
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+javac -version
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 : "${sdk:?Set ANDROID_HOME or ANDROID_SDK_ROOT}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
