@@ -14,5 +14,11 @@ if [[ ${EXPECTED_API:-} == 36 ]]; then
 fi
 adb -s "$ANDROID_SERIAL" install .tmp/emulator-fixture/fixture.apk
 before=$(adb forward --list)
+if [[ ${EXPECTED_API:-} == 34 ]] && git diff --name-only HEAD^1 HEAD | grep -q "^assets/adbk-server.jar$"; then
+  mkdir -p .tmp/baseline
+  git archive HEAD^1 src assets package.json | tar -x -C .tmp/baseline
+  node ci/emulator/compare-settle.mjs
+fi
+adb -s "$ANDROID_SERIAL" shell am force-stop io.adbk.smoke
 node ci/emulator/smoke.mjs
 test "$(adb forward --list)" = "$before"

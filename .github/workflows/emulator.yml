@@ -30,6 +30,8 @@ jobs:
         api-level: ${{ fromJSON(github.event_name != 'pull_request' && '[26,29,31,34,36]' || '[34,36]') }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v5
         with:
           node-version: 22

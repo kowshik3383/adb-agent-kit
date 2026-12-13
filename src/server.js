@@ -224,6 +224,17 @@ export class OnDeviceServer {
   async swipe(x1, y1, x2, y2, ms = 300) { await this.cmd(`swipe ${[x1, y1, x2, y2, ms].map((v) => Math.round(v)).join(' ')}`); }
   async key(code) { await this.cmd(`key ${code}`); }
   async type(text) { await this.cmd('type b64:' + Buffer.from(text, 'utf8').toString('base64')); }
+  async settleXml({ stableMs, timeout, waitForChange = false }) {
+    const line = `settle ${Math.ceil(stableMs)} ${Math.ceil(timeout)} ${Number(waitForChange)}`;
+    const response = (await this.cmd(line, timeout + 5000)).body.toString('utf8');
+    if (response === 'unknown settle') return null;
+    const xml = response.slice(5);
+    if (!/^(idle|busy)\n/.test(response) || !xml.includes('<hierarchy') || !xml.endsWith('</hierarchy>')) {
+      throw new Error('invalid settle response');
+    }
+    return { settled: response.startsWith('idle'), xml };
+  }
+
   async idle(ms = 3000) { await this.cmd(`idle ${Math.round(ms)}`); }
   async size() {
     const t = (await this.cmd('size')).body.toString();
