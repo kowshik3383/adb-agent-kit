@@ -1,6 +1,8 @@
 package com.adbk;
 
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityEvent;
+import java.util.concurrent.TimeoutException;
 import android.app.UiAutomation;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
@@ -110,6 +112,9 @@ public class Server extends UiAutomatorTestCase {
         } else if (cmd.equals("type")) {
           typeText(decodeText(arg));
           respond("ok");
+        } else if (cmd.equals("settle")) {
+          int[] p = ints(arg, 3);
+          respond(settle(p[0], p[1], p[2] != 0));
         } else if (cmd.equals("idle")) {
           long global = arg.trim().isEmpty() ? 3000 : Long.parseLong(arg.trim());
           automation.waitForIdle(200, global);
@@ -127,6 +132,34 @@ public class Server extends UiAutomatorTestCase {
         respond("ERR " + msg);
       }
     }
+  }
+
+  // executeAndWaitForEvent needs an action. The client already dispatched
+  // the mutation, so never repeat it while waiting for the destination.
+  private String settle(int quiet, int budget, boolean waitForChange) throws Exception {
+    if (quiet < 0 || budget < 1) throw new IOException("invalid settle interval");
+    long deadline = SystemClock.uptimeMillis() + budget;
+    if (waitForChange) {
+      // Bound the wait in case a transition occurred between client requests.
+      long window = Math.min(250L, Math.max(0L, budget - quiet - 1L));
+      if (window > 0) {
+        try {
+          AccessibilityEvent event = automation.executeAndWaitForEvent(() -> {}, e -> true, window);
+          event.recycle();
+        } catch (TimeoutException missed) { /* recheck the actual hierarchy */ }
+      }
+    }
+    // UiAutomation may count quiet time before the command started. Require
+    // the requested observation window even when no event has arrived yet.
+    long remaining = deadline - SystemClock.uptimeMillis();
+    if (remaining > 0 && quiet > 0) SystemClock.sleep(Math.min(quiet, remaining));
+    remaining = deadline - SystemClock.uptimeMillis();
+    boolean idle = remaining > 0;
+    if (idle && quiet > 0) {
+      try { automation.waitForIdle(quiet, remaining); }
+      catch (TimeoutException busy) { idle = false; }
+    }
+    return (idle ? "idle\n" : "busy\n") + snapshotXml();
   }
 
   private Rect boundsOfRoot() throws Exception {

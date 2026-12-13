@@ -208,6 +208,10 @@ export class Device {
       catch (e) { await this._dropServer(e); }
     }
     if (!xml) xml = await this._dump();
+    return this._snapshotFromXml(xml, via, t0, diff);
+  }
+
+  _snapshotFromXml(xml, via, t0, diff = false) {
     const nodes = parseHierarchy(xml);
     const root = nodes[0];
     const screen = root ? { w: root.bounds.x2, h: root.bounds.y2 } : { w: 0, h: 0 };
@@ -283,9 +287,33 @@ export class Device {
 
   async waitIdle({ stableMs = 300, timeout = 3000, minDelay = 0, until } = {}) {
     validateDestination(until);
+    nonnegative(stableMs, 'stableMs');
+    nonnegative(timeout, 'timeout');
     if (minDelay) await sleep(minDelay);
-    const end = Date.now() + timeout; let prev = null, since = 0, snap;
+    const end = Date.now() + timeout;
+    let prev = null, since = 0, snap;
+    let events = true;
     for (;;) {
+      const start = Date.now();
+      const server = this.server;
+      if (events && server?.ready && !server.ended && server.settleXml && end > start) {
+        let result;
+        try {
+          result = await server.settleXml({
+            stableMs, timeout: end - start, waitForChange: !!snap,
+          });
+        } catch (error) {
+          if (this.server === server) await this._dropServer(error);
+        }
+        if (result) {
+          snap = this._snapshotFromXml(result.xml, 'server', start);
+          snap.settled = result.settled && Date.now() <= end;
+          if (until == null || findNode(snap.items, until)) return snap;
+          if (!snap.settled || Date.now() >= end) throw new ElementNotFound(until, snap);
+          continue;
+        }
+        events = false;
+      }
       snap = await this.snapshot();
       if (until != null && !findNode(snap.items, until)) {
         if (Date.now() >= end) throw new ElementNotFound(until, snap);
@@ -314,6 +342,8 @@ export class Device {
   // ---- act ----
   async tap(sel, o = {}) {
     validateDestination(o.until);
+    nonnegative(o.stableMs ?? 180, 'stableMs');
+    nonnegative(o.settleTimeout ?? 2000, 'settleTimeout');
     const n = await this._resolve(sel, o);
     await this._ensureServer();
     if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy));
