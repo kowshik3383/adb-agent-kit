@@ -7,3 +7,4 @@ bench/bench-after-local.json
 android-server/serverclasses/
 android-server/stubclasses/
 android-server/dex/
+/coverage.info
