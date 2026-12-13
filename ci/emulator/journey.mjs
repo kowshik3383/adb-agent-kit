@@ -29,10 +29,19 @@ try {
   await device.runOk('am force-stop io.adbk.smoke');
   await start();
   await wait('Permission denied');
+  await device.tap('Request camera', { until: { id: 'permission_deny_button' }, settleTimeout: 10000 });
+  const deny = await device.waitFor({ id: 'permission_deny_button' });
+  assert.match(deny.pkg, /^com\.(android|google\.android)\.permissioncontroller$/);
+  await device.tap({ id: deny.id }, { until: 'Dialog denied', settleTimeout: 10000 });
   await device.tap('Sign in', { until: 'Invalid name' });
-  await device.type('東京', { into: { desc: 'Demo name' } });
+  await device.type('東x京', { into: { desc: 'Demo name' } });
   assert.ok((await device.snapshot()).items.some(n => n.focused && n.cls.endsWith("EditText")));
+  await wait('東x京');
+  await device.key(123); // KEYCODE_MOVE_END
+  await device.key('dpad_left');
+  await device.key('backspace');
   await wait('東京');
+  console.log('Verified Android permission denial and cursor editing');
   await device.tap('Sign in', { until: 'Welcome 東京', settleTimeout: 10000 });
   const home = await device.snapshot();
   assert.equal(home.items.filter(item => item.text === 'Select').length, 2);

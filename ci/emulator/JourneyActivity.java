@@ -46,7 +46,17 @@ public final class JourneyActivity extends Activity {
             status.setText("Signing in");
             status.postDelayed(this::showHome, 500);
         });
+        button("Request camera").setOnClickListener(view ->
+                requestPermissions(new String[]{"android.permission.CAMERA"}, 71));
         setContentView(layout);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] names, int[] grants) {
+        super.onRequestPermissionsResult(request, names, grants);
+        if (request == 71 && grants.length == 1) {
+            status.setText(grants[0] == PackageManager.PERMISSION_GRANTED
+                    ? "Dialog allowed" : "Dialog denied");
+        }
     }
 
     private void showHome() {
