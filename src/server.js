@@ -121,13 +121,26 @@ export class OnDeviceServer {
 
   _wake() { const w = this.waiters; this.waiters = []; w.splice(0).forEach((f) => f()); }
 
+  _waitForData(timeout) {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        const index = this.waiters.indexOf(done);
+        if (index !== -1) this.waiters.splice(index, 1);
+        resolve();
+      };
+      const timer = setTimeout(done, timeout);
+      this.waiters.push(done);
+    });
+  }
+
   async _read(n, timeout) {
     const end = Date.now() + timeout;
     while (this.buf.length < n) {
       if (this.ended) throw new Error('on-device server connection closed');
       const left = end - Date.now();
       if (left <= 0) throw new Error('on-device server timeout');
-      await new Promise((res) => { const t = setTimeout(res, left); this.waiters.push(() => { clearTimeout(t); res(); }); });
+      await this._waitForData(left);
     }
     const out = this.buf.subarray(0, n); this.buf = this.buf.subarray(n); return out;
   }
@@ -140,7 +153,7 @@ export class OnDeviceServer {
       if (this.ended) throw new Error('on-device server connection closed');
       const left = end - Date.now();
       if (left <= 0) throw new Error('on-device server timeout');
-      await new Promise((res) => { const t = setTimeout(res, left); this.waiters.push(() => { clearTimeout(t); res(); }); });
+      await this._waitForData(left);
     }
   }
 
