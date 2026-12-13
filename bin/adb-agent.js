@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { writePrivate } from '../src/privacy.js';
 import { Device, listDevices, adbAddress, runSteps, formatResult } from '../src/index.js';
 import { replaySteps, formatReplay } from '../src/replay.js';
 import { toJsonReport, toJunitXml } from '../src/reporter.js';
@@ -53,13 +54,13 @@ if (cmd === 'run') {
   let res;
   try {
     if (Array.isArray(data)) res = await runSteps(d, data);
-    else if (data && Array.isArray(data.steps)) res = await replaySteps(d, data, { allowCoordinates: hasFlag('--allow-coordinates') });
+    else if (data && Array.isArray(data.steps)) res = await replaySteps(d, data, { vars: JSON.parse(process.env.ADBK_REPLAY_VARS || '{}'), allowCoordinates: hasFlag('--allow-coordinates') });
     else throw new Error('flow.json must be an array of steps or a recording object { version, steps }');
   } finally {
     await d.close();
   }
   const junitPath = flag('--junit');
-  if (junitPath) fs.writeFileSync(junitPath, toJunitXml(res, { suiteName: file }));
+  if (junitPath) writePrivate(junitPath, toJunitXml(res, { suiteName: file }));
   if (hasFlag('--json')) console.log(toJsonReport(res));
   else console.log(Array.isArray(data) ? formatResult(res) : formatReplay(res));
   process.exit(res.ok ? 0 : 1);

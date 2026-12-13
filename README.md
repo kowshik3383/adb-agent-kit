@@ -184,8 +184,17 @@ try {
 
 For repeatable flows, use `recordSteps` to capture a target and then
 call `replaySteps(d, recording, { vars: { user: 'demo' } })` from a
-known starting screen. Recordings can contain input values. Review
-them before sharing. The CLI accepts an array of steps or a recording
+known starting screen. Saved recordings replace nonempty typed values
+with variables by step number. For a first-step input, supply
+`vars: { input1: 'demo' }` to replay in JS or MCP. The CLI reads a JSON
+object from `ADBK_REPLAY_VARS`. Supply secrets through a trusted runner.
+In-memory results, older recordings, screenshots and UI labels can still
+contain personal data. Use trusted directories and review before sharing.
+Reports omit screen text and step arguments for flows containing typing.
+On POSIX the kit writes screenshots, recordings and JUnit files with
+owner-only permissions and refuses final symlinks.
+
+The CLI accepts an array of steps or a recording
 with `adb-agent run flow.json --serial emulator-5554 --junit results.xml`.
 
 `snapshot()` returns `{ items, screen, app, hash, text, ms, via, diff? }`; `via` is `server` or `shell`.

@@ -1,3 +1,4 @@
+import { storedRecording, writePrivate, publicResult } from './privacy.js';
 // Record steps with stable targets, replay them, and self-heal when layouts move.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,7 +62,7 @@ export async function recordSteps(device, steps, file, { stopOnError = false } =
   rec.ok = ok;
   if (file) {
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-    fs.writeFileSync(path.resolve(file), JSON.stringify(rec, null, 2));
+    writePrivate(file, JSON.stringify(storedRecording(rec), null, 2));
   }
   return rec;
 }
@@ -146,12 +147,14 @@ function substituteVars(val, vars) {
 export async function replaySteps(device, recording, { heal = true, allowCoordinates = false, stopOnError = true, vars = {} } = {}) {
   const rec = typeof recording === 'string' ? JSON.parse(fs.readFileSync(recording, 'utf8')) : recording;
   if (!rec || !Array.isArray(rec.steps)) throw new Error('not a recording: expected { version, steps: [...] }');
+  // Resolve the entire input before an earlier mutation can run.
+  const prepared = rec.steps.map(saved => substituteVars(saved, vars));
   const results = []; const healed = []; let ok = true;
   for (let i = 0; i < rec.steps.length; i++) {
-    const saved = rec.steps[i];
+    const saved = prepared[i];
     const rawStep = { ...saved };
     delete rawStep.ok; delete rawStep.detail; delete rawStep.error; delete rawStep.screenAtFailure; delete rawStep.target; delete rawStep.targetKind;
-    const step = substituteVars(rawStep, vars);
+    const step = rawStep;
     const target = saved.target;
     if (heal && target) {
       const snap = await ensureSnapshot(device);
@@ -183,6 +186,7 @@ export async function replaySteps(device, recording, { heal = true, allowCoordin
 }
 
 export function formatReplay(r) {
+  r = publicResult(r);
   const lines = r.results.map((x, i) => {
     const { action } = x.step;
     return `${i + 1}. ${action} ${x.ok ? '✓' : '✗ ' + x.error} (${x.ms} ms)${x.retried ? ' [coordinate retry]' : ''}`;
