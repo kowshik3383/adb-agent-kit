@@ -27,23 +27,55 @@ export class OnDeviceServer {
   async ensure({ timeout = 20000 } = {}) {
     if (this.ready && !this.ended && this.sock && !this.sock.destroyed) return this;
     if (this._ensurePromise) return this._ensurePromise;
-    this._ensurePromise = this._ensureImpl({ timeout }).finally(() => { this._ensurePromise = null; });
+    this._ensurePromise = this._startExclusive(timeout).finally(() => { this._ensurePromise = null; });
     return this._ensurePromise;
   }
 
-  async _cleanupOrphans() {
-    if (this.localPort && this.d?.addr) {
-      const p = this.localPort;
-      this.localPort = null;
-      try { await removeForward(this.d.addr, p, { serial: this.d.serial }); } catch { /* gone */ }
+  async _startExclusive(timeout) {
+    // A kernel-owned lease disappears on process death. Never probe or
+    // evict another listener when the serial's port is occupied.
+    if (!this.lease) {
+      const port = 20000 + crypto.createHash('sha256').update(String(this.d.serial)).digest().readUInt16BE() % 12000;
+      const lease = net.createServer(socket => socket.destroy());
+      await new Promise((resolve, reject) => {
+        const fail = error => {
+          if (error.code === 'EADDRINUSE') reject(Object.assign(new Error('device server lease busy'), { code: 'SERVER_BUSY' }));
+          else reject(error);
+        };
+        lease.once('error', fail);
+        lease.listen({ host: '127.0.0.1', port, exclusive: true }, () => {
+          lease.off('error', fail);
+          lease.unref();
+          resolve();
+        });
+      });
+      this.lease = lease;
     }
-    this.remotePort = null;
-    try {
-      await this.d.run(
-        `if [ -f ${PID_FILE} ]; then kill $(cat ${PID_FILE}) 2>/dev/null || true; fi; pkill -f com.adbk.Server 2>/dev/null || true; rm -f ${PORT_FILE} ${TOKEN_FILE} ${PID_FILE}`,
-        { timeout: 3000 },
-      );
-    } catch { /* best effort */ }
+    try { return await this._ensureImpl({ timeout }); }
+    catch (error) {
+      await this._cleanupTransport();
+      if (this.launched) await this._cleanupOrphans().catch(() => {});
+      this._release();
+      throw error;
+    }
+  }
+
+  _release() {
+    this.launched = false;
+    this.lease?.close();
+    this.lease = null;
+  }
+
+  async _cleanupOrphans() {
+    // PID files survive abrupt exits. Refuse recycled or malformed PIDs.
+    const result = await this.d.run(
+      `pid=$(cat ${PID_FILE} 2>/dev/null); case "$pid" in ''|0*|*[!0-9]*) ;; *) ` +
+      `if [ "$pid" -gt 1 ] && tr '\\000' '\\n' < /proc/"$pid"/cmdline 2>/dev/null | grep -Fxq 'com.adbk.Server#testServer'; then ` +
+      `kill "$pid" 2>/dev/null || true; fi ;; esac; rm -f ${PORT_FILE} ${TOKEN_FILE} ${PID_FILE}`,
+      { timeout: 3000 },
+    );
+    if (result.code) throw new Error('server metadata cleanup failed');
+    this.launched = false;
   }
 
   async _ensureImpl({ timeout = 20000 } = {}) {
@@ -57,7 +89,8 @@ export class OnDeviceServer {
       if (!check.startsWith(jarHash)) throw new Error(`jar push verification failed (${pushed.via || 'unknown'})`);
     }
     await this._cleanupOrphans();
-    await this.d.run(`setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null & echo $! > ${PID_FILE}`, { timeout: 8000 });
+    this.launched = true;
+    await this.d.run(`umask 077; setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null & echo $! > ${PID_FILE}`, { timeout: 8000 });
     const end = Date.now() + timeout;
     let port = 0, token = '';
     while (Date.now() < end) {
@@ -262,7 +295,10 @@ export class OnDeviceServer {
   }
 
   async close() {
+    await this._ensurePromise?.catch(() => {});
     try { if (this.ready && !this.ended) await this.cmd('quit', 2000); } catch { /* best effort */ }
     await this._cleanupTransport();
+    if (this.launched) await this._cleanupOrphans().catch(() => {});
+    this._release();
   }
 }

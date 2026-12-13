@@ -12,6 +12,19 @@ try {
   await device.grant(pkg, permission);
   await start();
   await wait('Permission granted');
+  const rival = await Device.connect({ serial, backend: 'server' });
+  try {
+    await assert.rejects(rival.snapshot(), { code: 'SERVER_BUSY' });
+    assert.equal((await device.snapshot()).via, 'server');
+  } finally { await rival.close(); }
+  const lost = device.server;
+  const closed = new Promise(resolve => lost.sock.once('close', resolve));
+  lost.sock.destroy();
+  await closed;
+  assert.equal((await device.snapshot()).via, 'server');
+  assert.notEqual(device.server, lost);
+  assert.equal(lost.localPort, null);
+  console.log('Verified exclusive ownership and recovery after transport loss');
   await device.revoke(pkg, permission);
   await device.runOk('am force-stop io.adbk.smoke');
   await start();
