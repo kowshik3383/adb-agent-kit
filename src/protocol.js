@@ -47,7 +47,16 @@ class Conn {
       if (this.ended) return false;
       const left = deadline - Date.now();
       if (left <= 0) throw new AdbError('adb: timed out', { code: 'TIMEOUT' });
-      await new Promise((res) => { const t = setTimeout(res, left); this.waiters.push(() => { clearTimeout(t); res(); }); });
+      await new Promise(resolve => {
+        const done = () => {
+          clearTimeout(timer);
+          const index = this.waiters.indexOf(done);
+          if (index !== -1) this.waiters.splice(index, 1);
+          resolve();
+        };
+        const timer = setTimeout(done, left);
+        this.waiters.push(done);
+      });
     }
   }
   async read(n, timeout = 10000) {
@@ -64,13 +73,18 @@ class Conn {
     const status = (await this.read(4, timeout)).toString();
     if (status === 'OKAY') return;
     if (status === 'FAIL') {
-      const len = parseInt((await this.read(4, timeout)).toString(), 16);
+      const len = await this._length(timeout);
       const e = new AdbError((await this.read(len, timeout)).toString()); e.fail = true; throw e;
     }
     throw new AdbError(`adb: unexpected reply "${status}"`);
   }
+  async _length(timeout) {
+    const header = (await this.read(4, timeout)).toString();
+    if (!/^[0-9a-fA-F]{4}$/.test(header)) throw new AdbError('adb: invalid response length');
+    return parseInt(header, 16);
+  }
   async readLen(timeout = 10000) {
-    const len = parseInt((await this.read(4, timeout)).toString(), 16);
+    const len = await this._length(timeout);
     return (await this.read(len, timeout)).toString();
   }
   close() { this.ended = true; this.sock.destroy(); this._wake(); }
@@ -80,9 +94,21 @@ export async function open(addr, timeout = 5000) {
   const sock = net.connect({ host: addr.host, port: addr.port });
   sock.setNoDelay(true);
   await new Promise((res, rej) => {
-    const t = setTimeout(() => { sock.destroy(); rej(new AdbError(`cannot reach adb server at ${addr.host}:${addr.port}. Try: adb start-server`, { code: 'SERVER_UNAVAILABLE' })); }, timeout);
-    sock.once('connect', () => { clearTimeout(t); res(); });
-    sock.once('error', (e) => { clearTimeout(t); rej(new AdbError(`cannot reach adb server at ${addr.host}:${addr.port} (${e.code || e.message}). Try: adb start-server`, { code: 'SERVER_UNAVAILABLE' })); });
+    const cleanup = () => {
+      clearTimeout(timer);
+      sock.off('connect', connected);
+      sock.off('error', failed);
+    };
+    const connected = () => { cleanup(); res(); };
+    const failed = (error) => {
+      cleanup();
+      sock.destroy();
+      const detail = error ? ` (${error.code || error.message})` : '';
+      rej(new AdbError(`cannot reach adb server at ${addr.host}:${addr.port}${detail}. Try: adb start-server`, { code: 'SERVER_UNAVAILABLE' }));
+    };
+    const timer = setTimeout(failed, timeout);
+    sock.once('connect', connected);
+    sock.once('error', failed);
   });
   return new Conn(sock);
 }
