@@ -11,7 +11,7 @@ export function node(o) {
 }
 export const tree = (nodes) => `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${node({ cls: 'android.widget.FrameLayout' })}${nodes.map(node).join('')}</hierarchy>UI hierchary dumped to: /dev/tty`;
 
-export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'device' }], handler = () => ({ stdout: '' }), v2 = true } = {}) {
+export async function startMockAdb({ port = 0, devices = [{ serial: 'emu-5554', state: 'device' }], handler = () => ({ stdout: '' }), v2 = true } = {}) {
   const log = [];
   const sockets = new Set();
   const server = net.createServer((sock) => {
@@ -53,7 +53,9 @@ export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'de
       const out = Buffer.from(r.stdout || '');
       if (r.stderr) frame(2, Buffer.from(r.stderr));
       const body = Buffer.concat([Buffer.from(begin + '\n'), out, Buffer.from((out.length && out[out.length - 1] === 10 ? '' : '\n') + end + (r.code ?? 0) + '\n')]);
-      frame(1, body);
+      if (r.disconnect) return sock.end();
+      if (r.splitExit) { frame(1, body.subarray(0, -2)); frame(1, body.subarray(-2)); }
+      else frame(1, body);
     }
     async function handle(req) {
       if (req === 'host:version') return lp('0029');
@@ -72,7 +74,7 @@ export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'de
         const cmd = req.slice(13); log.push(cmd);
         const r = norm(await handler(cmd)); okay();
         frame(1, Buffer.from(r.stdout || '')); if (r.stderr) frame(2, Buffer.from(r.stderr));
-        frame(3, Buffer.from([r.code ?? 0])); return sock.end();
+        if (!r.omitExit) frame(3, r.emptyExit ? Buffer.alloc(0) : Buffer.from([r.code ?? 0])); return sock.end();
       }
       if (req.startsWith('exec:')) {
         const cmd = req.slice(5); log.push(cmd); const r = norm(await handler(cmd)); okay(); sock.write(Buffer.from(r.stdout || '')); return sock.end();
@@ -80,6 +82,6 @@ export async function startMockAdb({ devices = [{ serial: 'emu-5554', state: 'de
       fail('unknown service: ' + req);
     }
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise((r) => server.listen(port, '127.0.0.1', r));
   return { port: server.address().port, addr: { host: '127.0.0.1', port: server.address().port }, log, close: () => new Promise((r) => { for (const s of sockets) s.destroy(); server.close(r); }) };
 }

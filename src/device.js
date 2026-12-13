@@ -157,7 +157,7 @@ export class Device {
         this._timing(cmd, t0);
         return { stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8'), code: r.code, raw: r.stdout, via: 'session' };
       } catch (e) {
-        if (!(e instanceof ShellSessionError)) throw e;
+        if (!(e instanceof ShellSessionError) || e.code === 'COMMAND_OUTCOME_UNKNOWN') throw e;
         this._sessionError = e;
       }
     }
