@@ -3,7 +3,9 @@ package io.adbk.smoke;
 import android.app.Activity;
 import android.os.Bundle;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
@@ -11,13 +13,31 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setFocusableInTouchMode(true);
         TextView status = new TextView(this);
         status.setText("Fixture ready");
         Button confirm = new Button(this);
         confirm.setText("Confirm fixture");
-        confirm.setOnClickListener(view -> status.setText("Fixture confirmed"));
+        confirm.setOnClickListener(view ->
+            status.postDelayed(() -> status.setText("Fixture confirmed"), 500));
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setContentDescription("Fixture input");
         layout.addView(status);
         layout.addView(confirm);
+        layout.addView(input);
+
+        ScrollView viewport = new ScrollView(this);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < 60; i++) {
+            TextView row = new TextView(this);
+            row.setText("Fixture row " + i);
+            row.setMinHeight((int) (64 * getResources().getDisplayMetrics().density));
+            rows.addView(row);
+        }
+        viewport.addView(rows);
+        layout.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(layout);
     }
 }

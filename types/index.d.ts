@@ -84,8 +84,8 @@ export class Device {
   screenshot(opts?: { format?: 'png' | 'jpeg'; maxWidth?: number; quality?: number; path?: string }): Promise<Buffer>;
   screenSize(): Promise<ScreenSize>;
   waitFor(sel: Selector | string, opts?: { timeout?: number; interval?: number; gone?: boolean }): Promise<Record<string, unknown> | null>;
-  waitIdle(opts?: { stableMs?: number; timeout?: number; minDelay?: number }): Promise<Snapshot & { settled: boolean }>;
-  tap(sel: Selector | string, opts?: { settle?: boolean; stableMs?: number; settleTimeout?: number; timeout?: number; interval?: number }): Promise<Record<string, unknown>>;
+  waitIdle(opts?: { stableMs?: number; timeout?: number; minDelay?: number; until?: Selector | string }): Promise<Snapshot & { settled: boolean }>;
+  tap(sel: Selector | string, opts?: { settle?: boolean; until?: Selector | string; stableMs?: number; settleTimeout?: number; timeout?: number; interval?: number }): Promise<Record<string, unknown>>;
   doubleTap(sel: Selector | string, opts?: { settle?: boolean; stableMs?: number; settleTimeout?: number; timeout?: number }): Promise<Record<string, unknown>>;
   longPress(sel: Selector | string, opts?: { ms?: number; settle?: boolean; stableMs?: number; settleTimeout?: number; timeout?: number }): Promise<Record<string, unknown>>;
   type(value: string, opts?: { into?: Selector | string; submit?: boolean; timeout?: number; settle?: boolean }): Promise<Record<string, unknown>>;
