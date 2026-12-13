@@ -24,7 +24,7 @@ export async function runStep(d, s) {
     case 'grant': return d.grant(s.package, s.permission);
     case 'revoke': return d.revoke(s.package, s.permission);
     case 'wait_for': await d.waitFor(sel(s), { gone: !!s.gone, ...t(s) }); return { ok: s.gone ? 'gone' : 'present' };
-    case 'wait_idle': { const r = await d.waitIdle({ stableMs: s.stableMs, ...t(s) }); return { settled: r.settled }; }
+    case 'wait_idle': { const r = await d.waitIdle({ until: s.until, stableMs: s.stableMs, ...t(s) }); return { settled: r.settled }; }
     case 'animations': return d.animations(s.off !== false);
     case 'controls': return d.controls(s);
     case 'observe': { const r = await d.observe(); return { diff: r.diff ? formatDiff(r.diff) : null, text: r.text }; }
