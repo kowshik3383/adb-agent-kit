@@ -10,4 +10,6 @@ trap 'status=$?; if (( status != 0 )); then
   timeout 8s adb -s "$ANDROID_SERIAL" exec-out screencap -p > .tmp/emulator-failure.png || rm -f .tmp/emulator-failure.png
 fi' EXIT
 adb -s "$ANDROID_SERIAL" install .tmp/emulator-fixture/fixture.apk
+before=$(adb forward --list)
 node ci/emulator/smoke.mjs
+test "$(adb forward --list)" = "$before"

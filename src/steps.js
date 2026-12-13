@@ -10,7 +10,7 @@ const MUTATING = new Set(['tap', 'double_tap', 'long_press', 'type', 'key', 'bac
 
 export async function runStep(d, s) {
   switch (s.action) {
-    case 'tap': return d.tap(sel(s), { settle: s.settle, stableMs: s.stableMs, settleTimeout: s.settleTimeout, ...t(s) });
+    case 'tap': return d.tap(sel(s), { until: s.until, settle: s.settle, stableMs: s.stableMs, settleTimeout: s.settleTimeout, ...t(s) });
     case 'double_tap': return d.doubleTap(sel(s), { settle: s.settle, ...t(s) });
     case 'long_press': return d.longPress(sel(s), { ms: s.ms, settle: s.settle, ...t(s) });
     case 'type': return d.type(s.value ?? '', { into: s.into, submit: !!s.submit, settle: s.settle !== false, ...t(s) });

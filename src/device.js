@@ -269,12 +269,15 @@ export class Device {
     }
   }
 
-  async waitIdle({ stableMs = 300, timeout = 3000, minDelay = 0 } = {}) {
+  async waitIdle({ stableMs = 300, timeout = 3000, minDelay = 0, until } = {}) {
     if (minDelay) await sleep(minDelay);
     const end = Date.now() + timeout; let prev = null, since = 0, snap;
     for (;;) {
       snap = await this.snapshot();
-      if (snap.hash === prev) { if (Date.now() - since >= stableMs) { snap.settled = true; return snap; } }
+      if (until != null && !findNode(snap.items, until)) {
+        if (Date.now() >= end) throw new ElementNotFound(until, snap);
+        prev = null;
+      } else if (snap.hash === prev) { if (Date.now() - since >= stableMs) { snap.settled = true; return snap; } }
       else { prev = snap.hash; since = Date.now(); }
       if (Date.now() >= end) { snap.settled = false; return snap; }
       await sleep(40);
@@ -301,7 +304,7 @@ export class Device {
     await this._ensureServer();
     if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy));
     else await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');
-    const snap = o.settle === false ? null : await this.waitIdle({ minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
+    const snap = o.settle === false ? null : await this.waitIdle({ until: o.until, minDelay: 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
     return { tapped: n.ref != null ? describe(n) : n.desc, settled: snap ? snap.settled : undefined, via: this.server ? 'server' : 'shell' };
   }
 

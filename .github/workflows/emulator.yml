@@ -2,10 +2,16 @@ name: emulator
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/emulator.yml", "ci/emulator/**", "src/**", "assets/**", "android-server/**"]
   pull_request:
     paths:
       - '.github/workflows/emulator.yml'
       - 'ci/emulator/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'android-server/**'
 
 permissions:
   contents: read
@@ -21,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[26,29,31,34,36]' || '[34]') }}
+        api-level: ${{ fromJSON(github.event_name != 'pull_request' && '[26,29,31,34,36]' || '[34]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
