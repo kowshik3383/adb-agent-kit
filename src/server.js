@@ -91,18 +91,52 @@ export class OnDeviceServer {
     throw last || new Error('could not create adb forward');
   }
 
-  async _connect(token) {
+  async _connect(token, connectTimeout = 5000) {
     const sock = net.connect({ host: '127.0.0.1', port: this.localPort });
     sock.setNoDelay(true);
     this.sock = sock; this.buf = Buffer.alloc(0); this.ended = false;
-    sock.on('data', (d) => { this.buf = Buffer.concat([this.buf, d]); this._wake(); });
-    sock.on('end', () => { this.ended = true; this._wake(); });
-    sock.on('close', () => { this.ended = true; this._wake(); });
-    sock.on('error', () => { this.ended = true; this._wake(); });
-    await new Promise((res, rej) => {
-      const t = setTimeout(() => rej(new Error('on-device server connect timeout')), 5000);
-      sock.once('connect', () => { clearTimeout(t); res(); });
-      sock.once('error', (e) => { clearTimeout(t); rej(new Error('on-device server connect failed: ' + e.message)); });
+    const data = chunk => {
+      if (this.sock !== sock) return;
+      this.buf = Buffer.concat([this.buf, chunk]);
+      this._wake();
+    };
+    const ended = () => {
+      if (this.sock !== sock) return;
+      this.ended = true;
+      this._wake();
+    };
+    const closed = () => {
+      sock.off('data', data);
+      sock.off('end', ended);
+      sock.off('error', ended);
+      ended();
+    };
+    await new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        sock.off('connect', connected);
+        sock.off('error', failed);
+        sock.off('close', failed);
+      };
+      const failed = error => {
+        cleanup();
+        this.ended = true;
+        this.sock = null;
+        sock.destroy();
+        reject(new Error('on-device server connect failed: ' + (error?.message || 'connection closed')));
+      };
+      const connected = () => {
+        cleanup();
+        sock.on('data', data);
+        sock.on('end', ended);
+        sock.once('close', closed);
+        sock.on('error', ended);
+        resolve();
+      };
+      const timer = setTimeout(() => failed(new Error('connect timeout')), connectTimeout);
+      sock.once('connect', connected);
+      sock.once('error', failed);
+      sock.once('close', failed);
     });
     const magic = await this._readLine(5000);
     const match = /^ADBK\/(\d+)$/.exec(magic.trim());
