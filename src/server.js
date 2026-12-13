@@ -270,12 +270,16 @@ export class OnDeviceServer {
         length > 64 * 1024 * 1024 || (prefix + suffix && revision !== base.revision + 1)) {
       throw new Error('invalid tree delta');
     }
+    if (base && prefix === base.data.length && !middle.length && suffix === 0) {
+      this.tree = { ...base, revision };
+      return base.xml;
+    }
     const data = prefix || suffix ? Buffer.concat([
       base.data.subarray(0, prefix), middle, base.data.subarray(base.data.length - suffix),
     ]) : middle;
     const xml = data.toString('utf8');
     if (!xml.includes('<hierarchy') || !xml.endsWith('</hierarchy>')) throw new Error('invalid snapshot XML');
-    this.tree = length <= 4194304 ? { revision, data } : null;
+    this.tree = length <= 4194304 ? { revision, data, xml } : null;
     return xml;
   }
   async tap(x, y) { await this.cmd(`tap ${Math.round(x)} ${Math.round(y)}`); }

@@ -32,3 +32,23 @@ test('invalid revisions, missing baselines and overlapping byte ranges fail clos
     await assert.rejects(server.snapshotXml(), /invalid tree/);
   }
 });
+
+test('identical reads isolate returned nodes and preserve fresh evidence when attributes change', async () => {
+  const { Device } = await import('../src/device.js');
+  const { tree } = await import('./mock-adb.js');
+  const d = new Device({ backend: 'shell' });
+  let reads = 0;
+  d._dump = async () => tree([{ text: 'same', enabled: ++reads < 3 }]);
+  const first = await d.snapshot();
+  first.items[0].bounds.x1 = 100;
+  first.screen.w = 0;
+  first.items[0].text = 'different';
+  const second = await d.snapshot();
+  assert.equal(second.items[0].bounds.x1, 0);
+  assert.equal(second.screen.w, 1080);
+  assert.equal(second.items[0].text, 'same');
+  assert.equal((await d.snapshot()).items[0].enabled, false);
+  assert.equal(reads, 3);
+  await d.close();
+  assert.equal(d._parsed, null);
+});
