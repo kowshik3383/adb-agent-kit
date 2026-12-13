@@ -2,6 +2,7 @@
 # Dedicated workflow only. The first emulator already has the fixture.
 set -euo pipefail
 [[ $ANDROID_SERIAL == emulator-5554 && $EXPECTED_API == 34 ]]
+source ci/emulator/stop-peer.sh
 peer=emulator-5556
 sdk="${ANDROID_HOME:?}"
 if adb devices | grep -q "^$peer"; then
@@ -13,17 +14,17 @@ echo no | avdmanager create avd -n adbk-peer -k 'system-images;android-34;defaul
 peer_pid=$!
 cleanup() {
   if [[ $? != 0 ]]; then tail -80 .tmp/peer.log; fi
-  adb -s "$peer" emu kill || true
-  kill "$peer_pid" 2>/dev/null || true
-  wait "$peer_pid" || true
+  timeout 10s adb -s "$peer" emu kill || true
+  reap_emulator_peer "$peer_pid" 15s
+  echo "Peer emulator stopped"
 }
 trap cleanup EXIT
 timeout 240s adb -s "$peer" wait-for-device
 timeout 240s adb -s "$peer" shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
-adb -s "$peer" shell am wait-for-broadcast-idle
+timeout 90s adb -s "$peer" shell am wait-for-broadcast-idle
 adb -s "$peer" shell input keyevent KEYCODE_MENU
 adb -s "$peer" install .tmp/emulator-fixture/fixture.apk
 adb -s "$ANDROID_SERIAL" shell am force-stop io.adbk.smoke
 before=$(adb forward --list)
-node ci/emulator/peer.mjs
+timeout 180s node ci/emulator/peer.mjs
 test "$(adb forward --list)" = "$before"
