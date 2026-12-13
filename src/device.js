@@ -144,7 +144,10 @@ export class Device {
       this._serverError = e; this.server = null;
       this._serverNextRetryAt = Date.now() + this._serverRetryCooldownMs;
       this.metrics.record('server.error', Date.now() - t0, { message: String(e.message || e).slice(0, 200) });
-      if (this._backendPref === 'server') throw e;
+      if (this._backendPref === 'server' || e.code === 'SERVER_BUSY') {
+        if (e.code === 'SERVER_BUSY') this._serverTried = false;
+        throw e;
+      }
       return false;
     }
   }
