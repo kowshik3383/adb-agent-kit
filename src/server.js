@@ -166,16 +166,7 @@ export class OnDeviceServer {
   async _command(line, timeout) {
     try { return await this._exchange(line, timeout); }
     catch (e) {
-      this.ready = false; this.ended = true;
-      try { this.sock?.destroy(); } catch { /* gone */ }
-      this.sock = null;
-      this._wake();
-      if (this.localPort && this.d?.addr) {
-        const p = this.localPort;
-        this.localPort = null;
-        this.remotePort = null;
-        removeForward(this.d.addr, p).catch(() => {});
-      }
+      await this._cleanupTransport();
       throw e;
     }
   }

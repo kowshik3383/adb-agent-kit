@@ -111,7 +111,6 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
     }
   };
   const getDevice = async (serial) => {
-    touchIdle();
     const k = serial || '';
     if (!devices.has(k)) devices.set(k, Device.connect({ serial, env, backend: env.ADBK_BACKEND || 'auto' }));
     try { return await devices.get(k); } catch (e) { devices.delete(k); throw e; }
@@ -156,7 +155,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
   }
 
   const rl = readline.createInterface({ input });
-  rl.on('line', async (line) => {
+  async function handleLine(line) {
     if (!line.trim()) return;
     let msg;
     try { msg = JSON.parse(line); } catch { return send({ id: null, error: { code: -32700, message: 'parse error' } }); }
@@ -167,6 +166,24 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
     if (method === 'tools/list') return send({ id, result: { tools: TOOLS } });
     if (method === 'tools/call') return send({ id, result: await callTool(params?.name, params?.arguments) });
     send({ id, error: { code: -32601, message: `method not found: ${method}` } });
+  }
+
+  const active = new Set();
+  let shutdown;
+  rl.on('line', line => {
+    clearTimeout(idleTimer);
+    const task = handleLine(line);
+    active.add(task);
+    const finished = () => {
+      active.delete(task);
+      if (!shutdown && !active.size && devices.size) touchIdle();
+    };
+    task.then(finished, finished);
   });
-  return { close: async () => { rl.close(); await closeDevices(); } };
+  const drain = () => {
+    shutdown ??= Promise.allSettled([...active]).then(closeDevices);
+    return shutdown;
+  };
+  rl.once('close', drain);
+  return { close() { rl.close(); return drain(); } };
 }

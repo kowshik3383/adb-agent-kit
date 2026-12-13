@@ -98,7 +98,14 @@ export class Device {
     }
   }
 
-  async _ensureServer() {
+  _ensureServer() {
+    if (!this._starting) {
+      this._starting = this._startServer().finally(() => { this._starting = null; });
+    }
+    return this._starting;
+  }
+
+  async _startServer() {
     if (this._backendPref === 'shell') return false;
     if (this.server) {
       if (this.server.ready && !this.server.ended) return true;
@@ -113,13 +120,14 @@ export class Device {
     if (this._backendPref !== 'server' && !this.session) return false;
     this._serverTried = true;
     const t0 = Date.now();
+    const s = new OnDeviceServer(this);
     try {
-      const s = new OnDeviceServer(this);
       await s.ensure();
       this.server = s;
       this.metrics.record('server.start', Date.now() - t0, { restart: this._serverRestarts });
       return true;
     } catch (e) {
+      await s.close().catch(() => {});
       this._serverError = e; this.server = null;
       this._serverNextRetryAt = Date.now() + this._serverRetryCooldownMs;
       this.metrics.record('server.error', Date.now() - t0, { message: String(e.message || e).slice(0, 200) });
@@ -462,6 +470,7 @@ export class Device {
   }
 
   async close() {
+    await Promise.allSettled([this._starting, this._initPromise]);
     try { await this.server?.close(); } catch { /* best effort */ }
     try { this.session?.close(); } catch { /* best effort */ }
     this.server = null; this.session = null;
