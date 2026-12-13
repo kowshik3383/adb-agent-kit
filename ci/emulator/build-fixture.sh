@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Match the tested javac version when multiple JDKs are installed on Actions.
+if [[ -n ${JAVA_HOME_17_X64:-} ]]; then
+  export JAVA_HOME="$JAVA_HOME_17_X64"
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+javac -version
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 : "${sdk:?Set ANDROID_HOME or ANDROID_SDK_ROOT}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,7 +14,7 @@ mkdir -p "$out/classes" "$out/dex"
 out="$(cd "$out" && pwd)"
 tools="$sdk/build-tools/34.0.0"
 platform="$sdk/platforms/android-34/android.jar"
-javac --release 8 -classpath "$platform" -d "$out/classes" "$here/MainActivity.java"
+javac --release 8 -classpath "$platform" -d "$out/classes" "$here/MainActivity.java" "$here/JourneyActivity.java"
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$tools/d8" --lib "$platform" --min-api 26 --output "$out/dex" "$out/classes.jar"
 "$tools/aapt2" link --manifest "$here/AndroidManifest.xml" -I "$platform" \
