@@ -4,28 +4,28 @@
 [![npm](https://img.shields.io/npm/v/adb-agent-kit)](https://www.npmjs.com/package/adb-agent-kit)
 [![Glama MCP](https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit/badges/score.svg)](https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit)
 
-Fast, human-like Android UI testing over ADB, built for **AI agents and scripts at the same time**.
-Install it, point your agent at it, and the agent drives the phone through a few typed tools instead of raw `adb` commands.
+Control an Android test device over ADB from an **MCP client or Node.js script**.
+An MCP client can read a compact accessibility snapshot, choose an element and verify a screen change. Use the CLI or JavaScript API for scripted runs.
 
-## Demo (14s real-device MCP run)
+## Recorded MCP demo
 
-> Plain-English prompt → MCP tool calls (`snapshot`, `tap`, `scroll`, `assert_text` in `16 ms`, `snapshot({ diff: true })` in `14 ms`) on a physical USB Android phone.
+> A recorded USB phone session shows the MCP client inspecting a screen, acting and checking the result.
 
 https://github.com/user-attachments/assets/0c409f9c-aea5-4649-8bc8-64f4efd82d8d
 
-- **Zero dependencies.** Talks to the ADB server directly over TCP (port 5037). It never spawns an `adb` process per action.
+- **Zero runtime dependencies.** Talks to the ADB server directly over TCP (port 5037). It never spawns an `adb` process per action.
 - **Persistent shell.** One `shell,v2,raw:sh` connection is reused for commands and lifecycle work.
-- **Optional on-device UiAutomator server.** Auto-deployed dex jar gives ~10–100× faster snapshots, actions and JPEG screenshots. Falls back to shell mode automatically.
+- **Optional on-device UiAutomator server.** The client deploys a dex jar for accessibility snapshots, gestures, Unicode text and image capture. Auto mode can fall back to the shell.
 - **Human-style actions.** `tap("Log 2 activities")`, `type(...)`, `scroll`, `key("back")`. No manual coordinates or sleeps.
-- **Auto-wait + auto-observe.** Taps, launches and typing wait for the UI to settle and return a compact diff of what changed.
-- **Record & replay with safety rails.** Stable id/text/desc targets heal moved layouts. Ambiguous selectors never execute; replay fails unless a unique saved target can heal it, and scaled-coordinate fallback is opt-in.
+- **Auto-wait + auto-observe.** Taps can wait for a destination selector. Step results can include a compact diff.
+- **Record and replay.** Replay uses saved id, text or description to find moved elements. Ambiguous matches require a unique alternative. Coordinate scaling is opt-in.
 - **Batching, multi-device pool, failure evidence.** One call can run several steps; failures return per-step timings and the screen at that moment.
-- **An execution layer, not a test framework.** No Maestro or Appium dependency; one small library usable as an MCP server or JS API.
+- **Use your own runner.** The library exposes MCP tools and a JS API without requiring Maestro or Appium.
 
 ## Quick start
 
 Requirements: Node 18+, an ADB server running (`adb start-server`), and a device or emulator with USB debugging on.
-The fast on-device server is optional; it needs Android 4.3+ with the legacy `uiautomator` command.
+The optional server requires the legacy `uiautomator runtest` command and access to UiAutomation. See [tested images and troubleshooting](docs/compatibility.md).
 
 ### 1. One-line MCP install (recommended)
 
@@ -60,7 +60,7 @@ You can drive the connected Android phone with the `android` tools.
 3. Never sleep. Use wait_for (add gone:true to wait for something to disappear).
 4. If a step fails, read the returned screen + change summary before retrying.
 5. Use `screenshot` with format:"jpeg", maxWidth:360 only when text is ambiguous.
-To test a scenario: call `controls` (animations off, wake, unlock), clear/grant, launch, then act like a user.
+Use a dedicated test device. Only clear app data or change permissions when authorized.
 ```
 
 ## Tools
@@ -76,7 +76,7 @@ To test a scenario: call `controls` (animations off, wake, unlock), clear/grant,
 | `record` | Run steps once and save them with stable targets + coordinates |
 | `replay` | Replay a recording; heals unique id/text/desc targets. Ambiguous matches fail; scaled-coordinate fallback requires `allowCoordinates:true` |
 
-Selectors: `text` (exact, case-insensitive, falls back to "contains"), `textContains`, `id` (full or short resource-id), `desc`, `index`, `ref` (from the latest snapshot), or `x`/`y`.
+Selectors: `text` (exact, case-insensitive), `textContains`, `id` (full or short resource-id), `desc`, `index`, `ref` (from the latest snapshot), or `x`/`y`. JavaScript string shorthand tries an exact match first and then a substring. Object selectors use `textContains` for substrings.
 
 Example `act` call (testing a duplicate-submit bug):
 
@@ -92,33 +92,53 @@ Example `act` call (testing a duplicate-submit bug):
 ] }
 ```
 
-## Benchmarks (measured on a real device)
+## Verification
 
-Device: Xiaomi 2411DRN47I, Android 16 / SDK 36, 720×1640, USB. Host: Windows 10.0.26300, Node v25.8.2.
-Method: `bench/bench.js`, 6 iterations after one warm-up, same scenarios as the baseline. Latencies are p50 / p95 in ms.
-Baseline was v0.1 with the Android-16 file-dump shim; “after” is v0.2.0 with persistent shell + on-device server.
-Raw data: [`bench/bench-before.json`](bench/bench-before.json), [`bench/bench-after.json`](bench/bench-after.json).
+[Five emulator images](docs/compatibility.md) passed server startup,
+hierarchy retrieval, a delayed tap, Unicode input, scrolling, PNG capture,
+automatic fallback, explicit shell access and forward cleanup. Physical
+testing is tracked separately in [#1](https://github.com/kowshik3383/adb-agent-kit/issues/1).
 
-| Operation | Before p50 / p95 | After p50 / p95 | p50 speedup |
-|---|---:|---:|---:|
-| `snapshot` | 2445.8 / 4068.0 | **15.3 / 18.8** | **160×** |
-| `launch` Settings | 5903.1 / 6124.8 | **1152.2 / 1295.0** | **5.1×** |
-| `tap("Wi-Fi")` + settle | 7613.2 / 7726.1 | **1212.2 / 1615.9** | **6.3×** |
-| `type` (no settle) | 167.0 / 220.6 | **47.2 / 87.8** | **3.5×** |
-| `screenshot` PNG | 358.5 / 399.7 | **154.9 / 183.0** | **2.3×** |
-| `screenshot` JPEG 360 px | not measured (PNG only) | **73.7 / 81.0** | best small-image option |
+## Measurements
 
-Notes:
-- The on-device server startup/deploy is ~1.1 s on the first call; the warm-up excludes it. If it cannot start, results fall back to shell mode and are slower but still avoid per-action adb process spawns.
-- The JPEG row is not apples-to-apples with the PNG baseline; it is included because it is the recommended agent path.
-- All numbers above are measured on the real device. Unit tests use a mock ADB server and are not used for benchmark claims. Settings transition timing varies between runs; the raw JSON is the source of truth.
+[Performance investigation and comparison chart](bench/investigation.md)
+
+[Reproduction commands and results](bench/README.md) cover a host XML
+parser benchmark and [400 matched Android fixture journeys](bench/API34.md). Check the sample
+counts, timing boundaries and failures before comparing tools. Historical
+[Xiaomi baseline](bench/bench-before.json) and [server](bench/bench-after.json)
+runs used a different app, host and methodology.
+
+## Request path
+
+```mermaid
+flowchart LR
+    A[MCP client] --> B[stdio JSON-RPC]
+    B --> C[Device cache by serial]
+    C --> D[Device]
+    E[CLI or JS steps] --> D
+    D --> F[ADB host protocol]
+    F --> G[Shell v2 or exec]
+    F --> H[Deploy jar and set up forward]
+    H --> I[Token and ADBK/1 handshake]
+    I --> J[UiAutomation server]
+    J --> K[Accessibility XML]
+    G --> K
+    K --> L[Selectors, snapshots and diffs]
+```
+
+The MCP process shares a device per serial. Within one Device, concurrent
+startup calls share a promise. Shell and server commands each have their
+own queue. This does not make a whole multi-step workflow atomic. Use
+exclusive pool leases for independent jobs, and avoid concurrent clients
+targeting the same serial. The server owns temporary files on that device.
 
 ## How it works
 
-1. **Persistent shell session.** `ShellSession` opens `shell,v2,raw:sh` once, writes commands as stdin frames and reads stdout/stderr/exit frames. Commands are serialized; a command timeout or closed socket marks the session for reopen on the next call. This removes the repeated host handshake/process cost.
-2. **On-device UiAutomator server.** `assets/adbk-server.jar` is a ~8 KB dex jar built from `android-server/` with `javac` + `d8` (no Gradle, no APK). It is pushed with ADB sync where supported, falling back to a chunked base64 shell write on newer adbd variants that reject the legacy `SEND` framing (observed on Android 16), started with the legacy `uiautomator runtest` launcher, and reached through an ADB TCP forward protected by a random token file. It provides raw accessibility XML, direct motion events, key events, Unicode text via `ACTION_SET_TEXT`, on-device JPEG/PNG scaling, and `UiAutomation.waitForIdle`. If any step fails, the device silently uses the shell backend.
+1. **Persistent shell session.** `ShellSession` opens `shell,v2,raw:sh` once, writes commands as stdin frames and reads stdout/stderr/exit frames. Commands are serialized; a command timeout or closed socket invalidates the session. This removes the repeated host handshake/process cost.
+2. **On-device UiAutomator server.** `assets/adbk-server.jar` is a dex jar built from `android-server/` with `javac` + `d8` (no Gradle, no APK). It is pushed with ADB sync where supported, falling back to a chunked base64 shell write on newer adbd variants that reject the legacy `SEND` framing (observed on Android 16), started with the legacy `uiautomator runtest` launcher, and reached through an ADB TCP forward protected by a random token file. It provides raw accessibility XML, direct motion events, key events, Unicode text via `ACTION_SET_TEXT`, on-device JPEG/PNG scaling, and `UiAutomation.waitForIdle`. The client requests a serial-specific forward without rebinding an occupied port. It verifies ADBK/1, a token and a ping. Auto mode can fall back on startup or a failed read. A failed server mutation is surfaced to avoid duplicating actions.
 3. **Compact snapshots and diffs.** XML is parsed into interesting elements only (`text`, `desc`, `id`, clickable/scrollable/checkable), assigned refs, and rendered as one line per element. `diffSnapshots` reports added/removed/changed elements; actions that settle leave a fresh snapshot so agents usually pay once per action.
-4. **Auto-wait.** `tap`/`launch`/`type` wait for the screen hash to stabilise (bounded by a timeout). `wait_for` polls for an element, optionally for it to disappear.
+4. **Auto-wait.** Taps, launches and server-backed text entry can poll the snapshot hash for stability. A destination selector adds a visibility condition. `wait_for` polls for an element, optionally for it to disappear.
 5. **Record/replay with safety rails.** `recordSteps` saves the step plus a stable target (`id`, `text`, `desc`, coordinates, screen size). `replaySteps` first retries the original selector, then unique id/text/desc candidates. An ambiguous selector is never executed: replay tries a unique saved target and otherwise fails with `AMBIGUOUS_SELECTOR` instead of guessing. Scaled-coordinate fallback happens only when `allowCoordinates:true`, and every healing decision is reported.
 6. **Test conditions.** Animations off, stay-awake, wake, keyguard dismissal, orientation, immersive mode. Package-level `clear`/`grant`/`revoke`.
 7. **Multi-device and platforms.** `DevicePool` hands out free devices round-robin and runs jobs concurrently. `src/platform.js` defines a platform-neutral facade; Android is implemented, iOS is an explicit stub (`UnsupportedPlatformError`) with the same methods so a WebDriverAgent backend can be added without changing callers.
@@ -127,51 +147,77 @@ Notes:
 
 ### Why the on-device server?
 
-On modern Android, `uiautomator dump /dev/tty` may not print XML (observed on Xiaomi/Android 16; it only prints `UI hierchary dumped to: /dev/tty`). Shell snapshots then cost seconds: dump to file + `cat` + parse. The server avoids the file/process path and returns XML over one socket in tens of milliseconds. It is opt-in by backend selection and auto-falls back if the device, jar, or `uiautomator` command is unavailable.
+On modern Android, `uiautomator dump /dev/tty` may not print XML (observed on Xiaomi/Android 16; it only prints `UI hierchary dumped to: /dev/tty`). The client can dump to a temporary file, read it and parse the result. The server returns XML over the existing socket. Auto mode attempts server startup and can fall back to shell if the jar or legacy runner is unavailable.
 
 Backend selection:
 
 ```js
 const d = await Device.connect({ serial, backend: 'auto' });  // default: try server, fall back
-// backend: 'shell'  = persistent shell only (no jar deploy)
-// backend: 'server' = require the on-device server, throw if unavailable
+// backend: 'shell'  = shell commands only (no jar deploy)
+// backend: 'server' = throw on server startup failure
 ```
 
-For MCP, set `ADBK_BACKEND=shell` to disable the on-device server, or `ADBK_BACKEND=server` to require it. `ADBK_TRACE=path.jsonl` records per-operation latency events.
+For MCP, set `ADBK_BACKEND=shell` to disable the on-device server, or `ADBK_BACKEND=server` to surface startup failures. Check `(await d.snapshot()).via` to see the actual transport. `ADBK_TRACE=path.jsonl` records per-operation latency events.
 
 ## JS API
 
+This example uses the installed test APK on a fresh CI emulator. Replace
+the serial and selectors for other applications. The code targets this
+checkout. Published npm versions may predate the destination option.
+
 ```js
-import { Device, recordSteps, replaySteps } from 'adb-agent-kit';
+import { Device } from 'adb-agent-kit';
 
-const d = await Device.connect({ serial: '...' });
-await d.controls({ animations: false, wake: true, unlock: true });
-await d.launch('com.example.app');
-
-const snap = await d.snapshot({ diff: true });
-console.log(snap.text);
-console.log(snap.diff);
-
-await d.tap('Save', { settle: true });
-await d.type('hello', { into: 'Search', submit: true });
-
-const rec = await recordSteps(d, [{ action: 'tap', text: 'Save' }], 'flows/save.json');
-const replay = await replaySteps(d, 'flows/save.json', { allowCoordinates: false });
-console.log(rec, replay.ok, snap.hash);
-await d.close();
+const d = await Device.connect({ serial: 'emulator-5554' });
+try {
+  await d.launch('io.adbk.smoke');
+  await d.waitFor({ text: 'Fixture ready' });
+  await d.tap({ text: 'CONFIRM FIXTURE' }, {
+    until: { text: 'Fixture confirmed' }, settleTimeout: 12000,
+  });
+  const snap = await d.snapshot({ diff: true });
+  console.log(snap.text, snap.via);
+} finally {
+  await d.close();
+}
 ```
+
+For repeatable flows, use `recordSteps` to capture a target and then
+call `replaySteps(d, recording, { vars: { user: 'demo' } })` from a
+known starting screen. Recordings can contain input values. Review
+them before sharing. The CLI accepts an array of steps or a recording
+with `adb-agent run flow.json --serial emulator-5554 --junit results.xml`.
 
 `snapshot()` returns `{ items, screen, app, hash, text, ms, via, diff? }`; `via` is `server` or `shell`.
 `screenshot()` returns a Buffer by default; pass `{ format: 'jpeg', maxWidth: 360, quality: 70 }` for small images, or `{ path }` to also write a file.
-`replaySteps()` defaults to `allowCoordinates:false`; opt in only when you accept coordinate-based healing. Ambiguous selectors throw `AmbiguousSelectorError` (`code: AMBIGUOUS_SELECTOR`) instead of tapping the first match.
+`replaySteps()` defaults to `allowCoordinates:false`; opt in only when you accept coordinate-based healing. Inspect `ok` and the step results for unresolved ambiguous targets.
 `Device.close()` sends the server `quit`, closes the shell, and removes the ADB forward.
+
+### Waiting for navigation
+
+A stable hash can still describe the source screen. For a known transition,
+use `await d.tap('Save', { until: { text: 'Saved' }, settleTimeout: 5000 })`
+or add `until` to a `tap` or `wait_idle` step. Use `text`, `textContains`, `id` or `desc` and an optional index.
+Coordinates and refs cannot identify a destination. The destination
+must match before stabilization counts. An absent destination at timeout raises `ELEMENT_NOT_FOUND` with
+a snapshot. Check `settled` for a visible but changing screen. Setting
+`settle: false` bypasses this wait. Use `try/finally` to close the device.
 
 ## Development
 
 ```bash
-npm test          # 74 tests: protocol, persistent shell mock, server reliability, security, CLI/reporters, replay safety, pool
-npm run bench -- --serial <serial> --iters 6 --json bench/bench-after.json
+npm ci --ignore-scripts
+npm run lint
+npm run typecheck
+npm run check:package
+npm test
+node bench/parser.mjs > /tmp/parser.json
 ```
+
+Run `gh workflow run emulator.yml` for the Android matrix.
+The [fixture benchmark](bench/README.md) uses disposable emulators.
+The legacy `npm run bench` script changes device settings and interacts
+with installed apps. Avoid running it on a personal device.
 
 Rebuild the on-device jar after changing `android-server/`:
 
@@ -183,14 +229,15 @@ $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21...\"
 
 The server source deliberately uses hidden/reflective `getAutomatorBridge().mUiAutomation` because Android 16's stub `uiautomator.jar` removed some legacy dump methods. It is not a public API; if a future Android build blocks it, the client falls back to shell mode. The jar is prebuilt in `assets/` so npm users do not need a JDK.
 
-## Limitations / honest notes
+## Limitations
 
-- This is an execution layer, not a complete test framework: bring your own runner, reporting, and CI assertions (or use the MCP/JS APIs).
-- iOS is a stub, not a working driver.
+- Use the CLI for JSON and JUnit output or build assertions in your own runner.
+- The iOS stub throws UnsupportedPlatformError.
 - The on-device server is Android-specific (UiAutomator). It may not work on ROMs that remove `uiautomator runtest`; fallback is automatic.
-- Snapshot is text/XML, not vision; image-only UIs still need `screenshot`.
+- Snapshots contain accessibility data. Use `screenshot` for image-only content.
 - Selectors should be as specific as possible. Text-only targets can legitimately match multiple elements; replay fails instead of guessing, so add `index` or a unique id.
 - The server uses an `app_process` UiAutomator test process with a localhost token; it is intended for test devices, not production phones.
+- Unicode text entry requires the server. Shell `input text` accepts printable ASCII only.
 
 ## Links
 
@@ -199,7 +246,6 @@ The server source deliberately uses hidden/reflective `getAutomatorBridge().mUiA
 - **Glama MCP directory**: https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit
 - **Changelog**: [CHANGELOG.md](CHANGELOG.md)
 - **Roadmap**: [ROADMAP.md](ROADMAP.md)
-- `type()` with non-ASCII works on the on-device server; shell fallback still only supports printable ASCII via `input text`.
 - Benchmark numbers are one device/one host; emulator and older Android latencies differ.
 
 See [`ROADMAP.md`](ROADMAP.md) for the prioritized next steps.

@@ -1,63 +1,60 @@
-# adb-agent-kit — Status & Agent Handoff
+# Engineering handoff
 
-## What Was Implemented & Verified in This Run
+## Verified merges on main
 
-### 1. Issue #3 — Android Server Reliability (`fix/issue-3-server-reliability`)
-- **Orphan process cleanup & PID tracking** ([src/server.js](src/server.js)):
-  - Captures server PID to `/data/local/tmp/adbk-server.pid` on launch.
-  - Cleans up previous server PIDs (`kill $(cat /data/local/tmp/adbk-server.pid)` + `pkill -f com.adbk.Server`), stale port/token/pid files, and stale `adb forward` rules before starting a new server.
-- **Forwarding & transport cleanup** ([src/server.js](src/server.js)):
-  - Serializes concurrent `ensure()` calls via `_ensurePromise` so duplicate servers are not spawned.
-  - Cleans up `adb forward` rules (`removeForward`) on command failure, connect failure, and `close()`.
-- **Protocol versioning & handshake** ([src/server.js](src/server.js)):
-  - Enforces `ADBK/<version>` banner matching `PROTOCOL_VERSION = 1` and stores `server.protocolVersion`.
-- **Crash detection, bounded reconnection & observable fallback** ([src/device.js](src/device.js)):
-  - Added `_dropServer(err)` to clean up dead server state, record `_serverError`, and emit `server.fallback` metrics.
-  - `_ensureServer()` detects disconnected servers and allows bounded reconnects (`maxServerRestarts = 2`, `serverRetryCooldownMs = 2000`).
-  - Read-only operations (`snapshot`, `screenshot`, `screenSize`) fall back to shell on server transport failure while preserving `AdbError` validation errors.
-  - Mutating operations (`tap`, `doubleTap`, `longPress`, `type`, `key`, `swipe`) use `_runServerMutation()` to drop the dead server and rethrow **without** blind mutation retries.
-- **Regression tests** ([test/server-reliability.test.js](test/server-reliability.test.js)):
-  - Added 5 mock/unit tests covering protocol version validation, forward cleanup on failure/close, read-only fallback, no-retry mutation failure, and bounded reconnects.
-  - Full `npm test` suite: **56/56 passing**.
+Each link in the last column is a post-merge run. The earlier implementation
+notes are superseded by this evidence. No npm release was made.
 
-### 2. Physical Phone Validation (Issue #1 — Partial Automated Checks)
-- **Device**: Xiaomi `2411DRN47I` (`d9280355`), Android `16` (SDK `36`), `720x1640` over USB.
-- **Observed results**:
-  - Cold `snapshot()`: `via: 'server'`, `591 ms` (`2861 ms` total including server startup/handshake).
-  - Warm `snapshot()`: `via: 'server'`, `20–41 ms`.
-  - `screenshot({ format: 'png' })`: `107,645 bytes`, `353 ms`, valid PNG signature (`89504e47`).
-  - `screenshot({ format: 'jpeg', maxWidth: 360, quality: 75 })`: `25,778 bytes`, `112 ms`, valid JPEG signature (`ffd8ff`).
-  - **Real-device crash & reconnect**: Killed server PID `20180` with `kill -9`; next `snapshot()` detected `'on-device server disconnected'`, restarted server (`restarts: 1`, `576 ms`), and subsequent `snapshot()` ran in `20 ms`.
-  - **Forwarding cleanup**: `adb forward --list` returned empty after `device.close()`.
+| Work | PR | Merge | Checks |
+|---|---|---|---|
+| Dev lint, declarations, packed installation | [29](https://github.com/kowshik3383/adb-agent-kit/pull/29) | 50cea060d7516d481d885f6bf8da2677c57b32b0 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49051142602) |
+| Server waiter cleanup | [28](https://github.com/kowshik3383/adb-agent-kit/pull/28) | 63124eb45a839bd265db0e646f91bba33740028a | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49051311792), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49051330611) |
+| ADB callbacks and length checks | [30](https://github.com/kowshik3383/adb-agent-kit/pull/30) | 87e4c2afb9a4648c40866b30b0f21f30265a9d5e | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49051587980) |
+| Shared startup and MCP shutdown | [31](https://github.com/kowshik3383/adb-agent-kit/pull/31) | ecf19549cd3fc430132e2b06c907b3dd2ae88081 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49051837742) |
+| Destination waits and fixture | [32](https://github.com/kowshik3383/adb-agent-kit/pull/32) | e3d34eb70220f0983a154e3c438b469c964968e4 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49052199828), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49052199829) |
+| XML parser | [33](https://github.com/kowshik3383/adb-agent-kit/pull/33) | cee9637f503dc60c921e3b253a63e1fe366f2e19 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49052981057), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49052980935) |
+| Matched comparison drivers | [34](https://github.com/kowshik3383/adb-agent-kit/pull/34) | f182edf468c8a2c0fa40d4e43545e2302f46f712 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49054410989), [benchmark](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49054410963) |
+| Serial-specific forwarding | [35](https://github.com/kowshik3383/adb-agent-kit/pull/35) | aa44b14a721a5ef4f4d21c48246fc257b831ca36 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49055288304), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49055288273) |
+| Android boot readiness | [36](https://github.com/kowshik3383/adb-agent-kit/pull/36) | 0a3a2126c6085977b5e8c211f7c035a88b73442a | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056092877), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056092888) |
+| Fallback and 1,000 snapshots | [37](https://github.com/kowshik3383/adb-agent-kit/pull/37) | 00659aad8fd364de6c8d561f0aab97a2147157f4 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645277), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256) |
+| Reproducible 400-journey report | [38](https://github.com/kowshik3383/adb-agent-kit/pull/38) | 59b0024e6b759567a9a3a69b73c55933d27f0013 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49057073444) |
+| Server setup listener cleanup | [39](https://github.com/kowshik3383/adb-agent-kit/pull/39) | 34865838aa29b1318b806cfaa4b524aa4c7e1ea7 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49057447133), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49057447153) |
+| Destination contract | [40](https://github.com/kowshik3383/adb-agent-kit/pull/40) | 5b6ec09ddb8d47a0979f566ea9021c752eb832ad | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49058087490), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49058087567) |
 
----
+The last runtime commit above passed 100 local tests on Node 24.22.3.
+All four Node lanes and five emulator jobs passed on that exact merge.
 
-## What Is Left for the Other Agent to Test & Fix
+## Reproducing the evidence
 
-### Immediate Testing / Verification Needed
-1. **Physical Phone Manual Checks (#1 remaining)**:
-   - Interactive UI flows: `tap`, `doubleTap`, `longPress`, `swipe`, `scroll`, Unicode `type`, runtime permissions (`grant`/`revoke`), `record`/`replay` self-healing on a real app, USB unplug/replug recovery, and 100+ action stress test.
-2. **Mock Disconnect & Partial Packet Tests (#6)**:
-   - Simulate mid-frame TCP truncation, partial PNG/XML payloads, `ShellSession` mid-stream EOF, and `adb` daemon restart recovery.
-3. **Architecture & Resource Leaks (#2)**:
-   - Audit remaining timeouts, `ShellSession` queue cleanup on `close()`, and config validation in `Device` / `DevicePool`.
-4. **Security & Injection Audit (#12)**:
-   - Audit all `this.d.run(...)` / `runShell(...)` call sites for unescaped arguments, auth token handling, sensitive log redaction, and destructive action safeguards.
+Use Node 24 and run `npm ci --ignore-scripts`, `npm run lint`,
+`npm run typecheck`, `npm run check:package` and `npm test`. The last
+command needs loopback sockets. No physical phone is needed. The original
+17 test files had 74 passing tests on Node 24. To reproduce #28, copy
+test/server-read-waiters.test.js into a detached worktree at ebc47fe.
+The timeout case fails there, and the wake-up case passes on both versions.
 
-### Pending Feature & Infrastructure Phases
-| Issue | Phase | Status | Key Remaining Work |
-| --- | --- | --- | --- |
-| #1 | Physical phone validation | Partial | Interactive UI, Unicode, permissions, replay, USB replug, stress test |
-| #2 | Phase 1: Architecture & bug fixes | Partial | Remaining timeouts, race/leak audit |
-| #3 | Phase 2: Android server reliability | Core done | Long-run soak test, `uiautomator` ROM edge cases |
-| #4 | Phase 3: Performance optimization | Pending | Event-driven `waitIdle`, incremental UI tree, launch cache |
-| #5 | Phase 4: Agent intelligence | Pending | Smart selectors, stale ref handling, replay v2, safe retries |
-| #6 | Phase 5: Mock ADB testing | Partial | Partial-packet, mid-stream crash, daemon-restart mocks |
-| #7 | Phase 6: Android emulator testing | Pending | Emulator CI matrix (Android 8, 10, 12, 14, 16) |
-| #8 | Phase 7: Dedicated test APK | Pending | Deterministic test app for E2E & CI |
-| #9 | Phase 8: End-to-end testing | Pending | Full user journeys & 1,000-action stress suite |
-| #10 | Phase 9: Competitive benchmarking | Pending | Reproducible Maestro / Appium / raw ADB benchmarks |
-| #11 | Phase 10: Developer experience | Pending | TypeScript `.d.ts`, CLI runner, MCP improvements |
-| #12 | Phase 11: Security & code quality | Partial | Remaining shell-quoting audit, log redaction, safeguards |
-| #13 | Phase 12: CI/CD and release | Partial | Emulator workflow, npm release & package validation |
-| #14 | Phase 13: Documentation & portfolio | Pending | Architecture diagrams, examples, benchmark report |
+[Android details](docs/compatibility.md) distinguish a controlled peer
+exit from an unexpected crash and explicit shell selection. API 36 needed
+a retry on #32 and two retries on #35 for OS dialogs. PR #36 added a
+preflight for launcher readiness. All later fixture assertions remain active.
+
+[Parser data](bench/README.md), [matched journeys](bench/API34.md) and
+[performance notes](bench/investigation.md) document the measurement
+boundaries. The benchmark archive download was unavailable in the work
+environment. Each stored JSON batch comes from the same FIXTURE_RESULT
+lines in its linked Actions log. The regression regenerates the aggregate.
+
+## Remaining work
+
+[Issue 25](https://github.com/kowshik3383/adb-agent-kit/issues/25) was
+closed after the consumer checks and five-API fixture passed. Use the
+[roadmap](ROADMAP.md) for open work. In particular, test multiple devices
+on the same daemon, induced daemon loss, mixed-action stress and extended
+fixture flows. Profile event-driven settling against a visible destination
+before changing defaults. A separate agent-driven experiment needs a
+fixed prompt and tokenizer. The direct drivers do not generate tokens.
+Whole-tool CPU and peak memory still require measurements outside Node.
+
+Keep [physical validation](https://github.com/kowshik3383/adb-agent-kit/issues/1)
+with the owner. No new phone or OEM support claim is warranted. No
+release was published or requested.

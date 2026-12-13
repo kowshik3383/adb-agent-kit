@@ -1,0 +1,57 @@
+# Android compatibility and troubleshooting
+
+The [main matrix](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256)
+ran at `00659aad8fd364de6c8d561f0aab97a2147157f4` with Node 22 on Ubuntu,
+default x86_64 images, KVM and the Pixel 6 hardware profile. Each row links
+to the job with the fixture assertions and final PNG byte count.
+
+| Android | API | Server and UI | PNG bytes | Automatic and explicit shell | Cleanup |
+|---|---:|---|---:|---|---|
+| 8 | [26](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256/job/150898244902) | Pass | 82295 | Pass | Pass |
+| 10 | [29](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256/job/150898244612) | Pass | 78531 | Pass | Pass |
+| 12 | [31](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256/job/150898244792) | Pass | 77692 | Pass | Pass |
+| 14 | [34](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256/job/150898244947) | Pass | 75786 | Pass | Pass |
+| 16 | [36](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256/job/150898244874) | Pass | 73978 | Pass | Pass |
+
+Each job installed the Java fixture, connected over ADB, checked the SDK,
+launched it, confirmed the delayed transition, verified protocol ADBK/1,
+captured a PNG, scrolled the first row away and entered `café 東京`.
+The real server received quit. With no restart budget, the next snapshot
+automatically used shell and still showed confirmation. A separate shell
+connection checked the same UI. Cleanup checked the client socket, local
+port and unchanged ADB forward list without inspecting every OS process.
+On API 34 the same server returned 1,000 consecutive Unicode snapshots
+in 18.86 s with zero queued waiters after each read. Node RSS rose from
+60,219,392 to 65,138,688 bytes. Two readings cannot establish a leak.
+
+API 36 previously presented [System UI](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49052199829)
+and [Quickstep](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49055288273)
+dialogs. The latter took three attempts. PR #36 added a broadcast-idle check
+and a narrowly scoped startup guard for these English OS dialogs. All
+five jobs above passed on the first attempt. Use
+`gh workflow run emulator.yml --ref main` to repeat. Each job has one
+emulator. Serial routing on a shared daemon has mock coverage only.
+
+## Physical devices and limitations
+
+No new physical-device verification. Historical phone results and the demo
+only describe their recorded runs. [Owner validation](https://github.com/kowshik3383/adb-agent-kit/issues/1)
+remains open for USB reconnects, permissions, interactive actions, replay
+and extended sessions. Other images, OEM builds, physical Android hardware
+and unlisted API levels are unverified by this matrix.
+
+- Run `adb devices -l` first. Authorize the debugging prompt for an
+  unauthorized device. Reconnect an offline device and specify its serial
+  when multiple devices are listed.
+- Inspect `await device.deviceInfo()` after the first snapshot. Startup is
+  lazy. Check `serverError` and `sessionError` for failures. A missing
+  legacy runner or restricted reflection can prevent startup. Try
+  `backend: 'shell'` for basic actions. Shell text entry is ASCII-only.
+- A stable screen can precede navigation. Supply a destination selector or
+  call `waitFor`. Inspect the last snapshot on timeout, including system
+  overlays. Refresh references after UI changes.
+- Close devices in a finally block and check `adb forward --list` after
+  interrupted runs. Avoid removing unrelated forwards.
+- Accessibility snapshots cannot identify arbitrary canvas pixels. There
+  is no Chromium DOM bridge, vision fallback, iOS driver or alternative
+  APK server. Use a disposable emulator for the fixture benchmarks.
