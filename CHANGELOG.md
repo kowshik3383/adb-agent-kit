@@ -2,6 +2,25 @@
 
 All notable changes to `adb-agent-kit` are documented in this file.
 
+## Version policy
+
+During 0.x, use a minor version for breaking changes to public JS, MCP,
+CLI or recording contracts. Use patch releases for compatible fixes.
+Document migration steps here before tagging. Keep the client and bundled
+server together. Change the protocol version for incompatible wire changes.
+A published GitHub release triggers npm publication. Only publish a release
+after explicit owner authorization and a green release commit.
+
+## Unreleased
+
+- Server settling checks accessibility events and the requested destination.
+- Disconnected shell commands can report `COMMAND_OUTCOME_UNKNOWN`.
+  Check device state before deciding whether to retry.
+- Replay limits coordinate recovery to target selection. A changed
+  snapshot reference raises `STALE_REF`. Request a new snapshot.
+- CI records Node 24 source coverage and compares polling and event
+  settling against the same delayed Android screen.
+
 ## 0.2.2
 
 ### Added
