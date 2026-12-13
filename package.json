@@ -49,7 +49,10 @@
   },
   "scripts": {
     "test": "node --test",
-    "bench": "node bench/bench.js"
+    "bench": "node bench/bench.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "check:package": "node ci/package.mjs"
   },
   "keywords": [
     "adb",
@@ -61,5 +64,12 @@
     "uiautomator",
     "self-healing"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^18.19.130",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "typescript": "^5.9.3"
+  }
 }
