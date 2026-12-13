@@ -1,3 +1,4 @@
+import { waitForLauncher } from './readiness.mjs';
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 import { Device, runSteps } from '../../src/index.js';
@@ -14,6 +15,7 @@ try {
   api = info.sdk;
   backend = info.backend;
   assert.equal(api, Number(process.env.EXPECTED_API), 'unexpected emulator API');
+  if (api === 36) await waitForLauncher(device);
   const result = await runSteps(device, [
     { action: 'launch', package: 'io.adbk.smoke' },
     { action: 'wait_for', text: 'Fixture ready', timeoutMs: 12000 },
