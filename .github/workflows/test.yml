@@ -26,6 +26,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run check:package
+      - run: timeout 5s bash ci/emulator/test-stop-peer.sh
       - run: npm test
       - name: Validate npm package contents
         if: matrix.node == 22
