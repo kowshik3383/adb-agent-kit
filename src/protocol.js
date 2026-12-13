@@ -70,6 +70,9 @@ class Conn {
   }
   async request(payload, timeout = 10000) {
     this.sock.write(hex4(Buffer.byteLength(payload)) + payload);
+    await this.readStatus(timeout);
+  }
+  async readStatus(timeout) {
     const status = (await this.read(4, timeout)).toString();
     if (status === 'OKAY') return;
     if (status === 'FAIL') {
@@ -288,15 +291,22 @@ export async function pushFile(addr, serial, localPath, remotePath, { timeout = 
   }
 }
 
-// Host-side TCP forward (same effect as `adb forward tcp:LOCAL tcp:REMOTE`).
-export async function forward(addr, local, remote, { timeout = 5000 } = {}) {
+// Serial-scoped ADB forwarding has separate service and bind statuses.
+async function forwardCommand(addr, service, { serial, timeout = 5000 }) {
+  const host = serial ? `host-serial:${serial}` : 'host';
   const c = await open(addr, timeout);
-  try { await c.request(`host:forward:tcp:${local};tcp:${remote}`, timeout); }
-  finally { c.close(); }
+  try {
+    await c.request(`${host}:${service}`, timeout);
+    if (serial) await c.readStatus(timeout);
+  } finally { c.close(); }
 }
 
-export async function removeForward(addr, local, { timeout = 5000 } = {}) {
-  const c = await open(addr, timeout);
-  try { await c.request(`host:killforward:tcp:${local}`, timeout); }
-  finally { c.close(); }
+// Preserve the public helper's default rebind behavior for existing callers.
+export function forward(addr, local, remote, options = {}) {
+  const mode = options.noRebind ? 'norebind:' : '';
+  return forwardCommand(addr, `forward:${mode}tcp:${local};tcp:${remote}`, options);
+}
+
+export function removeForward(addr, local, options = {}) {
+  return forwardCommand(addr, `killforward:tcp:${local}`, options);
 }

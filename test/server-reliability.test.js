@@ -164,3 +164,27 @@ test('Device _ensureServer bounds reconnect attempts', async () => {
   assert.equal(await device._ensureServer(), false);
   assert.equal(device._serverRestarts, 1);
 });
+
+test('two serials cannot steal each other’s ADB forwards on a shared host', async t => {
+  const commands = [];
+  const { srv, port } = await startFakeAdbServer((cmd, socket) => {
+    commands.push(cmd);
+    // The daemon accepts the service before it reports a bind conflict.
+    socket.end(commands.length === 1 ? 'OKAYFAIL0004busy' : 'OKAYOKAY');
+  });
+  t.after(() => srv.close());
+  const addr = { host: '127.0.0.1', port };
+  const first = new OnDeviceServer({ serial: 'emulator-5554', addr });
+  const second = new OnDeviceServer({ serial: 'emulator-5556', addr });
+  first.localPort = await first._forward(7474);
+  second.localPort = await second._forward(7474);
+  await Promise.all([first.close(), second.close()]);
+  assert.match(commands[0], /^host-serial:emulator-5554:forward:norebind:tcp:\d+;tcp:7474$/);
+  const occupied = Number(commands[0].split('tcp:')[1].split(';')[0]);
+  assert.equal(commands[1], 'host-serial:emulator-5554:forward:norebind:tcp:' + (occupied + 1) + ';tcp:7474');
+  assert.match(commands[2], /^host-serial:emulator-5556:forward:norebind:tcp:\d+;tcp:7474$/);
+  for (const index of [1, 2]) {
+    const remove = commands[index].replace('forward:norebind:', 'killforward:').split(';')[0];
+    assert.ok(commands.includes(remove), remove);
+  }
+});

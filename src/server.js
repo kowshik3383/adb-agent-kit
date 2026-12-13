@@ -35,7 +35,7 @@ export class OnDeviceServer {
     if (this.localPort && this.d?.addr) {
       const p = this.localPort;
       this.localPort = null;
-      try { await removeForward(this.d.addr, p); } catch { /* gone */ }
+      try { await removeForward(this.d.addr, p, { serial: this.d.serial }); } catch { /* gone */ }
     }
     this.remotePort = null;
     try {
@@ -86,7 +86,7 @@ export class OnDeviceServer {
     let last;
     for (let i = 0; i < 8; i++) {
       const local = base + i;
-      try { await forward(this.d.addr, local, remotePort); return local; } catch (e) { last = e; }
+      try { await forward(this.d.addr, local, remotePort, { serial: this.d.serial, noRebind: true }); return local; } catch (e) { last = e; }
     }
     throw last || new Error('could not create adb forward');
   }
@@ -211,7 +211,7 @@ export class OnDeviceServer {
     if (this.localPort && this.d?.addr) {
       const p = this.localPort;
       this.localPort = null;
-      try { await removeForward(this.d.addr, p); } catch { /* gone */ }
+      try { await removeForward(this.d.addr, p, { serial: this.d.serial }); } catch { /* gone */ }
     }
     this.remotePort = null;
   }
