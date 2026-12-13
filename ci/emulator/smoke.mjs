@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { waitForLauncher } from './readiness.mjs';
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ let api = 'unknown';
 let backend = 'unknown';
 let verdict = 'FAIL';
 try {
-  device = await Device.connect({ serial });
+  device = await Device.connect({ serial, maxServerRestarts: 0 });
   const info = await device.deviceInfo();
   api = info.sdk;
   backend = info.backend;
@@ -38,6 +39,28 @@ try {
   await device.type(value, { into: { desc: 'Fixture input' } });
   await device.waitFor({ text: value });
   const server = device.server;
+  if (api === 34) {
+    const before = process.memoryUsage();
+    const started = performance.now();
+    for (let i = 0; i < 1000; i++) {
+      const snapshot = await device.snapshot();
+      assert.equal(snapshot.via, 'server');
+      assert.ok(snapshot.items.some(item => item.text === value));
+      assert.equal(server.waiters.length, 0);
+      assert.equal(device.server, server);
+    }
+    console.log('Snapshot stress', JSON.stringify({ iterations: 1000, ms: performance.now() - started,
+      before, after: process.memoryUsage() }));
+  }
+  // The real peer closes after quit. With no restarts left auto must use shell.
+  const closed = once(server.sock, 'close', { signal: AbortSignal.timeout(10000) });
+  await server.cmd('quit');
+  await closed;
+  const fallback = await device.snapshot();
+  assert.equal(fallback.via, 'shell');
+  assert.ok(fallback.items.some(item => item.text === 'Fixture confirmed'));
+  assert.equal(device.server, null);
+  console.log('Automatic fallback verified', api);
   await device.close();
   assert.equal(server.sock, null);
   assert.equal(server.localPort, null);
@@ -52,7 +75,7 @@ try {
   finally {
     if (process.env.GITHUB_STEP_SUMMARY) {
       appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-        `### Fixture UI smoke: ${verdict}\n\nCommit: \`${process.env.GITHUB_SHA}\` · API ${api} · primary backend: ${backend}\n\nLaunch, delayed confirmation, ADBK/1, PNG, scroll, Unicode, close and explicit shell hierarchy. This is not a benchmark.\n`);
+        `### Fixture UI smoke: ${verdict}\n\nCommit: \`${process.env.GITHUB_SHA}\` · API ${api} · primary backend: ${backend}\n\nLaunch, delayed confirmation, ADBK/1, PNG, scroll, Unicode, automatic fallback after quit, close and explicit shell hierarchy. This is not a benchmark.\n`);
     }
   }
 }
