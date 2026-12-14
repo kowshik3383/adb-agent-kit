@@ -1,6 +1,7 @@
-// Optional on-device UiAutomator server: ~10-100x faster than `uiautomator dump`.
+// Optional on-device UiAutomator server.
 // Uses the legacy `uiautomator runtest` runner, so no Gradle/APK build is needed.
 // If anything fails, the caller falls back to plain shell commands.
+import { acquireDeviceLock } from './device-lock.js';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -58,21 +59,25 @@ export class OnDeviceServer {
     catch (error) {
       await this._cleanupTransport();
       if (this.launched) await this._cleanupOrphans().catch(() => {});
-      this._release();
+      await this._release();
       throw error;
     }
   }
 
-  _release() {
+  async _release() {
+    await this.deviceLock?.release().catch(() => {});
+    this.deviceLock = null;
     this.launched = false;
     this.lease?.close();
     this.lease = null;
   }
 
   async _cleanupOrphans() {
+    if (this.deviceLock && !this.deviceLock.active) return;
+    const guard = this.deviceLock ? `[ -f ${this.deviceLock.marker} ] || exit 1; ` : '';
     // PID files survive abrupt exits. Refuse recycled or malformed PIDs.
     const result = await this.d.run(
-      `pid=$(cat ${PID_FILE} 2>/dev/null); case "$pid" in ''|0*|*[!0-9]*) ;; *) ` +
+      guard + `pid=$(cat ${PID_FILE} 2>/dev/null); case "$pid" in ''|0*|*[!0-9]*) ;; *) ` +
       `if [ "$pid" -gt 1 ] && tr '\\000' '\\n' < /proc/"$pid"/cmdline 2>/dev/null | grep -Fxq 'com.adbk.Server#testServer'; then ` +
       `kill "$pid" 2>/dev/null || true; fi ;; esac; rm -f ${PORT_FILE} ${TOKEN_FILE} ${PID_FILE}`,
       { timeout: 3000 },
@@ -82,18 +87,21 @@ export class OnDeviceServer {
   }
 
   async _ensureImpl({ timeout = 20000 } = {}) {
-    const jarHash = crypto.createHash('md5').update(fs.readFileSync(asset)).digest('hex');
+    this.deviceLock = await acquireDeviceLock(this.d);
+    const jarHash = crypto.createHash('sha256').update(fs.readFileSync(asset)).digest('hex');
     let remoteHash = '';
-    try { remoteHash = (await this.d.run(`md5sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim(); } catch { /* not there */ }
+    try { remoteHash = (await this.d.run(`sha256sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim(); } catch { /* not there */ }
     if (!remoteHash.startsWith(jarHash)) {
       await this.d.run(`mkdir -p /data/local/tmp`, { timeout: 3000 });
       const pushed = await pushFile(this.d.addr, this.d.serial, asset, JAR);
-      const check = (await this.d.run(`md5sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
+      const check = (await this.d.run(`sha256sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
       if (!check.startsWith(jarHash)) throw new Error(`jar push verification failed (${pushed.via || 'unknown'})`);
     }
     await this._cleanupOrphans();
+    if (!this.deviceLock.active) throw new Error('device lease disconnected');
     this.launched = true;
-    await this.d.run(`umask 077; setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null & echo $! > ${PID_FILE}`, { timeout: 8000 });
+    const started = await this.d.run(`[ -f ${this.deviceLock.marker} ] || exit 1; umask 077; setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null & echo $! > ${PID_FILE}`, { timeout: 8000 });
+    if (started.code) throw new Error('device lease lost before launch');
     const end = Date.now() + timeout;
     let port = 0, token = '';
     while (Date.now() < end) {
@@ -113,6 +121,7 @@ export class OnDeviceServer {
       await this._cleanupTransport();
       throw e;
     }
+    if (!this.deviceLock.active) throw new Error('device lease disconnected');
     this.incremental = true;
     this.ready = true;
     return this;
@@ -243,6 +252,7 @@ export class OnDeviceServer {
   }
 
   async _exchange(line, timeout) {
+    if (this.deviceLock && !this.deviceLock.active) throw new Error('device lease disconnected');
     if (!this.sock || this.ended) throw new Error('on-device server is not connected');
     this.sock.write(line + '\n');
     const head = await this._readLine(timeout);
@@ -331,6 +341,6 @@ export class OnDeviceServer {
     try { if (this.ready && !this.ended) await this.cmd('quit', 2000); } catch { /* best effort */ }
     await this._cleanupTransport();
     if (this.launched) await this._cleanupOrphans().catch(() => {});
-    this._release();
+    await this._release();
   }
 }

@@ -1,3 +1,4 @@
+import { acquireDeviceLock } from '../../src/device-lock.js';
 import assert from 'node:assert/strict';
 import { Device, diffSnapshots, recordSteps, replaySteps, runSteps } from '../../src/index.js';
 
@@ -18,6 +19,8 @@ try {
   const rival = await Device.connect({ serial, backend: 'server' });
   try {
     await assert.rejects(rival.snapshot(), { code: 'SERVER_BUSY' });
+    // A second host does not see the process-local listener.
+    await assert.rejects(acquireDeviceLock(rival), { code: 'SERVER_BUSY' });
     assert.equal((await device.snapshot()).via, 'server');
   } finally { await rival.close(); }
   const lost = device.server;
