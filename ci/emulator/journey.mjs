@@ -6,7 +6,12 @@ const serial = process.env.ANDROID_SERIAL;
 assert.equal(serial, 'emulator-5554');
 const pkg = 'io.adbk.smoke', permission = 'android.permission.CAMERA';
 const device = await Device.connect({ serial, backend: 'server' });
-const start = () => device.runOk('am start -W -n io.adbk.smoke/.JourneyActivity');
+// am start -W can block on activity-manager timing even after dispatch.
+// Verify the launch command and wait for this activity's specific UI below.
+const start = async () => {
+  const result = await device.runOk('am start -n io.adbk.smoke/.JourneyActivity');
+  assert.doesNotMatch(result.stdout + result.stderr, /Error:|Exception/);
+};
 const wait = text => device.waitFor({ text }, { timeout: 10000 });
 try {
   console.log('Fixture clear');
