@@ -107,6 +107,7 @@ try {
   console.log('Verified 500 taps and 500 matching reads on API 34');
   await device.tap('Open page', { until: 'Page offline', settleTimeout: 15000 });
   await wait('Page offline');
+  await device.waitFor({ text: 'Fixture article' }, { timeout: 15000 });
   const page = await device.snapshot();
   assert.ok(page.items.some(n => n.text === 'Fixture article'), 'expected native WebView accessibility on API 34');
   console.log('Offline page loaded, article exposed by accessibility:', page.items.some(n => n.text === 'Fixture article'));
