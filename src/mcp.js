@@ -8,8 +8,8 @@ import { formatDiff } from './ui.js';
 import { recordSteps, replaySteps, formatReplay } from './replay.js';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-const serialProp = { serial: { type: 'string', description: 'Device serial. Optional if exactly one device is connected.' } };
-const pathProp = { type: 'string', description: 'Local file path.' };
+const serialProp = { serial: { type: 'string', pattern: '\\S', description: 'Device serial. Optional if exactly one device is connected.' } };
+const pathProp = { type: 'string', pattern: '\\S', description: 'Local file path.' };
 
 const destinationKeys = ['text', 'textContains', 'id', 'desc'];
 const nonblank = { type: 'string', pattern: '\\S' };
@@ -40,23 +40,23 @@ export const TOOLS = [
       properties: {
         ...serialProp,
         steps: {
-          type: 'array',
+          type: 'array', minItems: 1,
           items: {
             type: 'object',
             properties: {
               action: { type: 'string', enum: STEP_ACTIONS },
               text: { type: 'string', description: 'Exact visible text or content-description (case-insensitive).' },
               textContains: { type: 'string' }, id: { type: 'string', description: 'resource-id or its short name' }, desc: { type: 'string' },
-              ref: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, index: { type: 'number', description: 'Pick the nth match' },
+              ref: { type: 'integer', minimum: 0 }, x: { type: 'number', minimum: 0 }, y: { type: 'number', minimum: 0 }, index: { type: 'integer', minimum: 0, description: 'Pick the nth match' },
               value: { type: 'string', description: 'type: text to enter' }, into: { description: 'type: selector (string text or object) of the field to focus first' }, submit: { type: 'boolean' },
               key: { type: 'string', description: 'back, home, enter, tab, delete, search, menu, recents, ...' },
               direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: { type: 'number' },
-              x1: { type: 'number' }, y1: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' }, ms: { type: 'number' },
+              x1: { type: 'number', minimum: 0 }, y1: { type: 'number', minimum: 0 }, x2: { type: 'number', minimum: 0 }, y2: { type: 'number', minimum: 0 }, ms: { type: 'number', minimum: 0 },
               package: { type: 'string' }, permission: { type: 'string', description: 'e.g. android.permission.CAMERA' }, url: { type: 'string' },
-              gone: { type: 'boolean', description: 'wait_for: wait until the element disappears' }, timeoutMs: { type: 'number' }, stableMs: { type: 'number' }, off: { type: 'boolean' },
+              gone: { type: 'boolean', description: 'wait_for: wait until the element disappears' }, timeoutMs: { type: 'number', minimum: 0 }, stableMs: { type: 'number', minimum: 0 }, off: { type: 'boolean' },
               until: destination, settleTimeout: { type: 'number', minimum: 0 },
               settle: { type: 'boolean', description: 'tap/type: set false to skip waiting for the UI to settle' },
-              format: { type: 'string', enum: ['png', 'jpeg'], description: 'screenshot: output format' }, maxWidth: { type: 'number' }, quality: { type: 'number' }, path: pathProp,
+              format: { type: 'string', enum: ['png', 'jpeg'], description: 'screenshot: output format' }, maxWidth: { type: 'number', minimum: 0 }, quality: { type: 'number', minimum: 0 }, path: pathProp,
               animations: { type: 'boolean' }, stayAwake: { type: 'boolean' }, wake: { type: 'boolean' }, unlock: { type: 'boolean' },
               orientation: { type: 'string', enum: ['portrait', 'landscape'] }, immersive: { type: 'boolean' },
             },
@@ -70,7 +70,7 @@ export const TOOLS = [
   {
     name: 'screenshot',
     description: 'Take a screenshot. PNG by default; use format:"jpeg", maxWidth:360, quality:70 for a small image. Use only when the text snapshot is ambiguous (images, colours, layout).',
-    inputSchema: { type: 'object', properties: { ...serialProp, format: { type: 'string', enum: ['png', 'jpeg'] }, maxWidth: { type: 'number' }, quality: { type: 'number' }, path: pathProp } },
+    inputSchema: { type: 'object', properties: { ...serialProp, format: { type: 'string', enum: ['png', 'jpeg'] }, maxWidth: { type: 'number', minimum: 0 }, quality: { type: 'number', minimum: 0 }, path: pathProp } },
   },
   { name: 'device_info', description: 'Model, Android version, screen size, and which fast backend (on-device server vs. shell) is active.', inputSchema: { type: 'object', properties: { ...serialProp } } },
   {
@@ -109,6 +109,68 @@ export const TOOLS = [
   },
 ];
 
+// Validate the subset of JSON Schema used by the built-in tools before ADB access.
+// Errors identify fields without echoing their values.
+function validate(schema, value, field) {
+  const invalid = () => { throw new TypeError('invalid ' + field); };
+  if (schema.anyOf && !schema.anyOf.some(option => {
+    try { validate(option, value, field); return true; } catch { return false; }
+  })) invalid();
+  if (schema.enum && !schema.enum.includes(value)) invalid();
+  if (schema.type === 'object' || schema.required) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+    for (const key of schema.required ?? []) {
+      if (!Object.hasOwn(value, key)) throw new TypeError('missing ' + field + '.' + key);
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (Object.hasOwn(schema.properties ?? {}, key)) validate(schema.properties[key], child, field + '.' + key);
+      else if (schema.additionalProperties === false) invalid();
+      else if (schema.additionalProperties) validate(schema.additionalProperties, child, field + ' entry');
+    }
+  } else if (schema.type === 'array') {
+    if (!Array.isArray(value) || value.length < (schema.minItems ?? 0)) invalid();
+    value.forEach((item, index) => validate(schema.items, item, field + '[' + index + ']'));
+  } else if (schema.type === 'integer' || schema.type === 'number') {
+    if (!Number.isFinite(value) || (schema.type === 'integer' && !Number.isSafeInteger(value)) ||
+        value < schema.minimum || value > schema.maximum) invalid();
+  } else if (schema.type && typeof value !== schema.type) invalid();
+  if (schema.pattern && !new RegExp(schema.pattern).test(value)) invalid();
+}
+
+const stepsSchema = TOOLS.find(tool => tool.name === 'act').inputSchema.properties.steps;
+TOOLS.find(tool => tool.name === 'record').inputSchema.properties.steps = stepsSchema;
+
+export function validateToolCall(name, args) {
+  const tool = TOOLS.find(tool => tool.name === name);
+  if (!tool) throw new TypeError('unknown tool');
+  validate(tool.inputSchema, args, 'arguments');
+  if (name === 'replay') {
+    if (!!args.path === !!args.recording) throw new TypeError('provide exactly one recording or path');
+    if (args.recording) validate(stepsSchema, args.recording.steps, 'recording.steps');
+  }
+  const batch = name === 'replay' ? args.recording?.steps : ['act', 'record'].includes(name) ? args.steps : null;
+  for (const [i, step] of (batch ?? []).entries()) {
+    const field = 'steps[' + i + ']';
+    const required = {
+      type: ['value'], swipe: ['x1', 'y1', 'x2', 'y2'], key: ['key'], launch: ['package'],
+      clear: ['package'], grant: ['package', 'permission'], revoke: ['package', 'permission'], open_url: ['url'],
+    }[step.action] ?? [];
+    for (const key of required) {
+      if (!Object.hasOwn(step, key)) throw new TypeError('missing ' + field + '.' + key);
+    }
+    if (step.action === 'assert_text' && !(step.text ?? step.textContains)?.trim()) {
+      throw new TypeError('missing ' + field + ' assertion text');
+    }
+    if (['tap', 'double_tap', 'long_press', 'wait_for'].includes(step.action)) {
+      const locator = destinationKeys.some(key => step[key]?.trim());
+      const point = step.x != null && step.y != null;
+      if (!locator && (step.action === 'wait_for' || (!point && step.ref == null))) {
+        throw new TypeError('missing ' + field + ' selector');
+      }
+    }
+  }
+}
+
 export function createMcpServer({ input = process.stdin, output = process.stdout, env = process.env, idleTimeoutMs = Number(env.ADBK_IDLE_TIMEOUT_MS ?? 300000) } = {}) {
   const devices = new Map();
   let idleTimer = null;
@@ -136,9 +198,18 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
 
   async function callTool(name, a = {}) {
     try {
+      validateToolCall(name, a);
       if (name === 'list_devices') {
         const l = await listDevices(adbAddress(env));
         return text(l.length ? l.map((d) => `${d.serial}\t${d.state}`).join('\n') : 'No devices. Start an emulator or connect a phone with USB debugging on.');
+      }
+      if (name === 'replay' && a.path) {
+        let recording;
+        try { recording = JSON.parse(fs.readFileSync(a.path, 'utf8')); }
+        catch { throw new TypeError('invalid recording file'); }
+        a = { ...a, recording };
+        delete a.path;
+        validateToolCall(name, a);
       }
       const d = await getDevice(a.serial);
       if (name === 'snapshot') {
@@ -159,8 +230,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
         return text(`Recorded ${rec.steps.length} steps to ${a.path}${rec.ok ? '' : ' (some steps failed)'}`);
       }
       if (name === 'replay') {
-        if (!a.path && !a.recording) throw new Error('replay needs path or recording');
-        const r = await replaySteps(d, a.path || a.recording, { vars: a.vars, heal: a.heal !== false, allowCoordinates: a.allowCoordinates === true, stopOnError: a.stopOnError !== false });
+        const r = await replaySteps(d, a.recording, { vars: a.vars, heal: a.heal !== false, allowCoordinates: a.allowCoordinates === true, stopOnError: a.stopOnError !== false });
         const o = text(formatReplay(r)); if (!r.ok) o.isError = true; return o;
       }
       return { ...text(`unknown tool ${name}`), isError: true };
@@ -174,6 +244,9 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
     if (!line.trim()) return;
     let msg;
     try { msg = JSON.parse(line); } catch { return send({ id: null, error: { code: -32700, message: 'parse error' } }); }
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+      return send({ id: null, error: { code: -32600, message: 'invalid request' } });
+    }
     if (msg.id === undefined) return; // notification
     const { id, method, params } = msg;
     if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: pkg.name, version: pkg.version } } });
