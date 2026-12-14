@@ -15,6 +15,9 @@ try {
   assert.equal(action.settled, true);
   await d.type('東京', { into: { desc: 'Fixture input' } });
   await d.waitFor({ text: '東京' });
+  await d.key(123);
+  await d.key('backspace');
+  await d.waitFor({ text: '東' });
   assert.equal((await d.screenshot()).subarray(1, 4).toString(), 'PNG');
   assert.equal(d.server, server);
   assert.equal((await d.snapshot()).via, 'server');

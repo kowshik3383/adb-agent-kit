@@ -12,6 +12,7 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 
 import android.view.KeyEvent;
+import android.view.KeyCharacterMap;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -263,9 +264,11 @@ public final class ServerCore {
   }
 
   private void pressKey(int code) throws Exception {
-    if (!automation.injectInputEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code), true) ||
-        !automation.injectInputEvent(new KeyEvent(KeyEvent.ACTION_UP, code), true)) {
-      throw new IOException("key injection denied");
+    long down = SystemClock.uptimeMillis();
+    for (int action : new int[] { KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP }) {
+      KeyEvent event = new KeyEvent(down, SystemClock.uptimeMillis(), action, code, 0, 0,
+          KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
+      if (!automation.injectInputEvent(event, true)) throw new IOException("key injection denied");
     }
   }
 
