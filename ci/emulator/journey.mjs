@@ -1,3 +1,4 @@
+import { waitForWord } from './visual.mjs';
 import { acquireDeviceLock } from '../../src/device-lock.js';
 import assert from 'node:assert/strict';
 import { Device, diffSnapshots, recordSteps, replaySteps, runSteps } from '../../src/index.js';
@@ -24,6 +25,7 @@ const wait = text => device.waitFor({ text }, { timeout: 10000 });
 try {
   console.log('Fixture clear');
   await device.clear(pkg);
+  await device.runOk('am wait-for-broadcast-idle');
   console.log('Fixture grant');
   await device.grant(pkg, permission);
   console.log('Launch JourneyActivity');
@@ -129,7 +131,7 @@ try {
   } while ((canvas.app !== pkg || canvas.items.some(n => n.text || n.desc)) && Date.now() < deadline);
   assert.equal(canvas.app, pkg);
   assert.equal(canvas.ocr, undefined);
-  const visual = await device.snapshot({ ocr: true });
+  const visual = await waitForWord(device, pkg, 'Continue');
   assert.ok(visual.ocr?.words.some(word => word.text === 'Continue'), visual.text);
   assert.ok(!visual.items.some(n => n.text === 'Continue'));
   console.log('Verified opt-in local OCR on unlabeled Canvas');
