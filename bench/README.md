@@ -44,7 +44,7 @@ client initialization. Warm journeys reuse sessions where supported. All
 launches start a fresh app process. Maestro starts a CLI process per step.
 Appium server startup and tool installation are outside the timer.
 
-Each journey checks the ready label, retrieves the hierarchy twice around
+The original eight-step journey checks the ready label, retrieves the hierarchy twice around
 a lookup, taps through a delayed transition, checks PNG signature and width,
 scrolls row zero out of view, and verifies typed text. A failed step ends
 that journey. Missing later operations have no sample. The summary reports
@@ -52,3 +52,25 @@ attempts, failures and nearest-rank p50/p95/p99 ms over successful samples.
 CPU µs and RSS bytes refer only to the Node harness, excluding external
 processes and the emulator. No language model participates, so token costs
 are inapplicable. Short runs check functionality, not reliable tail latency.
+
+### Extended comparison
+
+CI runs the 20-step variant. After the original first four steps it repeats
+hierarchy, lookup and screenshot four times, then completes the same tap,
+screenshot, scroll and input checks. To reproduce locally on a disposable
+Linux runner with the workflow tools installed, build the APK with
+`bash ci/emulator/build-fixture.sh .tmp/emulator-fixture`, run
+`npm ci --ignore-scripts` and use
+`ANDROID_SERIAL=emulator-5554 JOURNEY_STEPS=20 ITERATIONS=2 TOOLS="adb kit appium maestro" bash bench/run-fixture.sh`.
+Set JOURNEY_STEPS=8 to run the control. Use batches for long samples,
+since 100 Maestro journeys can exceed the 90-minute job limit.
+
+DRIVER_RESOURCES uses Linux RUSAGE_CHILDREN for a whole batch including
+client setup, waited CLI children and the local Appium process when used.
+The largest child peak RSS in KiB is a maximum for one process. Concurrent
+memory, the emulator and existing ADB daemon are outside this measure.
+OBSERVATION_TOKENS counts the fixed prompt plus each native hierarchy
+response using cl100k_base from js-tiktoken 1.0.21 after timing. The kit
+returns compact text, ADB and Appium return XML and Maestro returns CLI
+text. Representation and content differ. No model runs, so these counts
+measure input size only. Actual LLM usage and cost are unavailable.

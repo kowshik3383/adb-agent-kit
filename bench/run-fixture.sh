@@ -12,22 +12,16 @@ read -ra drivers <<< "$TOOLS"
 failed=0
 for tool in "${drivers[@]}"; do
   case "$tool" in
-    appium)
-      appium --address 127.0.0.1 >.tmp/appium.log 2>&1 &
-      pid=$!
-      curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4723/status
-      echo
-      ;;
-    adb|kit|maestro) ;;
+    adb|kit|maestro|appium) ;;
     *) exit 2 ;;
   esac
   adb shell pm clear io.adbk.smoke
-  if ! node bench/fixture.mjs "$tool" "$ITERATIONS" | tee ".tmp/results/$tool.log"; then
+  export ADBK_OBSERVATIONS=".tmp/$tool-observations.json"
+  if ! python3 bench/resources.py "$tool" "$ITERATIONS" | tee ".tmp/results/$tool.log"; then
     failed=1
   fi
-  if [[ $tool == appium ]]; then
-    kill "$pid"
-    wait "$pid" || true
+  if ! node bench/tokens.mjs "$tool" "$ADBK_OBSERVATIONS" | tee -a ".tmp/results/$tool.log"; then
+    failed=1
   fi
 done
 exit "$failed"
