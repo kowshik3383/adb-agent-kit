@@ -11,6 +11,7 @@ import { pushFile, forward, removeForward } from './protocol.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PROTOCOL_VERSION = 1;
+const APK = 'io.adbk.instrumentation';
 const JAR = '/data/local/tmp/adbk-server.jar';
 const PORT_FILE = '/data/local/tmp/adbk-server.port';
 const TOKEN_FILE = '/data/local/tmp/adbk-server.token';
@@ -20,6 +21,7 @@ const asset = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ass
 
 export class OnDeviceServer {
   constructor(device) {
+    this.instrumentation = device._backendPref === 'instrumentation';
     this.d = device; this.sock = null; this.buf = Buffer.alloc(0); this.waiters = [];
     this.ready = false; this.ended = false; this.localPort = null; this.remotePort = null;
     this.protocolVersion = null; this._ensurePromise = null;
@@ -75,6 +77,11 @@ export class OnDeviceServer {
   async _cleanupOrphans() {
     if (this.deviceLock && !this.deviceLock.active) return;
     const guard = this.deviceLock ? `[ -f ${this.deviceLock.marker} ] || exit 1; ` : '';
+    if (this.instrumentation) {
+      await this.d.run(guard + `am force-stop ${APK} && run-as ${APK} rm -f files/adbk-server.port files/adbk-server.token`, { timeout: 8000 });
+      this.launched = false;
+      return;
+    }
     // PID files survive abrupt exits. Refuse recycled or malformed PIDs.
     const result = await this.d.run(
       guard + `pid=$(cat ${PID_FILE} 2>/dev/null); case "$pid" in ''|0*|*[!0-9]*) ;; *) ` +
@@ -88,25 +95,26 @@ export class OnDeviceServer {
 
   async _ensureImpl({ timeout = 20000 } = {}) {
     this.deviceLock = await acquireDeviceLock(this.d);
-    const jarHash = crypto.createHash('sha256').update(fs.readFileSync(asset)).digest('hex');
-    let remoteHash = '';
-    try { remoteHash = (await this.d.run(`sha256sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim(); } catch { /* not there */ }
-    if (!remoteHash.startsWith(jarHash)) {
-      await this.d.run(`mkdir -p /data/local/tmp`, { timeout: 3000 });
-      const pushed = await pushFile(this.d.addr, this.d.serial, asset, JAR);
-      const check = (await this.d.run(`sha256sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
-      if (!check.startsWith(jarHash)) throw new Error(`jar push verification failed (${pushed.via || 'unknown'})`);
-    }
+    if (this.instrumentation) {
+      const installed = await this.d.run(`pm path ${APK}`);
+      if (!installed.stdout.trim().startsWith('package:')) {
+        throw new Error('Install the optional io.adbk.instrumentation test APK before selecting instrumentation');
+      }
+    } else await this._deployJar();
     await this._cleanupOrphans();
     if (!this.deviceLock.active) throw new Error('device lease disconnected');
     this.launched = true;
-    const started = await this.d.run(`[ -f ${this.deviceLock.marker} ] || exit 1; umask 077; setsid uiautomator runtest ${JAR} -c com.adbk.Server#testServer >${LOG_FILE} 2>&1 < /dev/null & echo $! > ${PID_FILE}`, { timeout: 8000 });
+    const launch = this.instrumentation
+      ? `am instrument -w ${APK}/com.adbk.InstrumentationServer`
+      : `uiautomator runtest ${JAR} -c com.adbk.Server#testServer`;
+    const started = await this.d.run(`[ -f ${this.deviceLock.marker} ] || exit 1; umask 077; setsid ${launch} >${LOG_FILE} 2>&1 < /dev/null & echo $! > ${PID_FILE}`, { timeout: 8000 });
     if (started.code) throw new Error('device lease lost before launch');
+    const read = file => this.instrumentation ? `run-as ${APK} cat files/${path.basename(file)}` : `cat ${file}`;
     const end = Date.now() + timeout;
     let port = 0, token = '';
     while (Date.now() < end) {
-      port = Number((await this.d.run(`cat ${PORT_FILE} 2>/dev/null`, { timeout: 3000 })).stdout.trim());
-      token = (await this.d.run(`cat ${TOKEN_FILE} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
+      port = Number((await this.d.run(`${read(PORT_FILE)} 2>/dev/null`, { timeout: 3000 })).stdout.trim());
+      token = (await this.d.run(`${read(TOKEN_FILE)} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
       if (port && token) break;
       await sleep(100);
     }
@@ -125,6 +133,18 @@ export class OnDeviceServer {
     this.incremental = true;
     this.ready = true;
     return this;
+  }
+
+  async _deployJar() {
+    const jarHash = crypto.createHash('sha256').update(fs.readFileSync(asset)).digest('hex');
+    let remoteHash = '';
+    try { remoteHash = (await this.d.run(`sha256sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim(); } catch { /* not there */ }
+    if (!remoteHash.startsWith(jarHash)) {
+      await this.d.run(`mkdir -p /data/local/tmp`, { timeout: 3000 });
+      const pushed = await pushFile(this.d.addr, this.d.serial, asset, JAR);
+      const check = (await this.d.run(`sha256sum ${JAR} 2>/dev/null`, { timeout: 3000 })).stdout.trim();
+      if (!check.startsWith(jarHash)) throw new Error(`jar push verification failed (${pushed.via || 'unknown'})`);
+    }
   }
 
   async _forward(remotePort) {

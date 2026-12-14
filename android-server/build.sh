@@ -24,7 +24,7 @@ rm -rf serverclasses stubclasses dex ../assets/adbk-server.jar
 mkdir -p serverclasses stubclasses dex ../assets
 
 "$JAVAC_BIN" -nowarn -source 8 -target 8 -cp "$ANDROID_JAR" -d stubclasses $(find stubs -name '*.java')
-"$JAVAC_BIN" -nowarn -source 8 -target 8 -cp "$ANDROID_JAR:stubclasses" -d serverclasses src/com/adbk/Server.java src/android/test/RepetitiveTest.java
-"$D8_BIN" --lib "$ANDROID_JAR" --lib stubclasses --min-api 26 --output dex serverclasses/com/adbk/Server.class serverclasses/android/test/RepetitiveTest.class
+"$JAVAC_BIN" -nowarn -source 8 -target 8 -cp "$ANDROID_JAR:stubclasses" -d serverclasses src/com/adbk/Server.java src/com/adbk/ServerCore.java src/android/test/RepetitiveTest.java
+"$D8_BIN" --lib "$ANDROID_JAR" --lib stubclasses --min-api 26 --output dex serverclasses/com/adbk/Server.class serverclasses/com/adbk/ServerCore.class serverclasses/android/test/RepetitiveTest.class
 "$JAR_BIN" cf ../assets/adbk-server.jar -C dex classes.dex
 echo "Built assets/adbk-server.jar"

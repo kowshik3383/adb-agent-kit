@@ -30,8 +30,8 @@ try {
   New-Item -ItemType Directory -Force serverclasses, stubclasses, dex, ..\assets | Out-Null
   $stubs = @(Get-ChildItem stubs -Recurse -Filter *.java | ForEach-Object { $_.FullName })
   Invoke-Native $javac (@("-nowarn", "-source", "8", "-target", "8", "-cp", $androidJar, "-d", "stubclasses") + $stubs)
-  Invoke-Native $javac @("-nowarn", "-source", "8", "-target", "8", "-cp", "$androidJar;stubclasses", "-d", "serverclasses", "src\com\adbk\Server.java", "src\android\test\RepetitiveTest.java")
-  Invoke-Native $d8 @("--lib", $androidJar, "--lib", "stubclasses", "--min-api", "26", "--output", "dex", "serverclasses\com\adbk\Server.class", "serverclasses\android\test\RepetitiveTest.class")
+  Invoke-Native $javac @("-nowarn", "-source", "8", "-target", "8", "-cp", "$androidJar;stubclasses", "-d", "serverclasses", "src\com\adbk\Server.java", "src\com\adbk\ServerCore.java", "src\android\test\RepetitiveTest.java")
+  Invoke-Native $d8 @("--lib", $androidJar, "--lib", "stubclasses", "--min-api", "26", "--output", "dex", "serverclasses\com\adbk\Server.class", "serverclasses\com\adbk\ServerCore.class", "serverclasses\android\test\RepetitiveTest.class")
   Invoke-Native $jar @("cf", "..\assets\adbk-server.jar", "-C", "dex", "classes.dex")
   Write-Host "Built assets\adbk-server.jar"
 } finally { Pop-Location }

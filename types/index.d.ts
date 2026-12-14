@@ -1,4 +1,4 @@
-export type BackendPreference = 'auto' | 'server' | 'shell';
+export type BackendPreference = 'auto' | 'server' | 'shell' | 'instrumentation';
 
 export interface Selector {
   text?: string;

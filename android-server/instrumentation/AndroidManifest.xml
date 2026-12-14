@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.adbk.instrumentation">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:debuggable="true" android:allowBackup="false" android:label="ADBK Test Instrumentation" />
+  <instrumentation android:name="com.adbk.InstrumentationServer" android:targetPackage="io.adbk.instrumentation" />
+</manifest>

@@ -30,6 +30,7 @@
     "bench/bench-before.json",
     "bench/bench-after.json",
     "android-server/src",
+    "android-server/instrumentation",
     "android-server/stubs",
     "android-server/build.ps1",
     "android-server/build.sh",
