@@ -28,6 +28,13 @@ test('MCP server: initialize, list tools, act, snapshot, error evidence', { time
   assert.deepEqual(tools, ['list_devices', 'snapshot', 'act', 'screenshot', 'device_info', 'controls', 'record', 'replay']);
   assert.equal(listed.find((t) => t.name === 'replay').inputSchema.properties.allowCoordinates.type, 'boolean');
 
+  const invalid = await rpc('tools/call', { name: 'act', arguments: {
+    steps: [{ action: 'back' }, { action: 'type', value: { private: 'do not echo' } }],
+  } });
+  assert.equal(invalid.result.isError, true);
+  assert.doesNotMatch(invalid.result.content[0].text, /do not echo/);
+  assert.deepEqual(m.log, []);
+
   const snap = (await rpc('tools/call', { name: 'snapshot', arguments: {} })).result;
   assert.match(snap.content[0].text, /button "Log 2 activities" #log_btn \{tap\} @540,1800/);
 
