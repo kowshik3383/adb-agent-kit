@@ -276,3 +276,29 @@ pixels. Confidence below 60 is discarded. Verify the image and orientation
 before using coordinates. Estimates never become refs, replay targets
 or evidence of a stable destination. Text recognition cannot identify
 arbitrary icons, hidden DOM nodes or content protected from capture.
+
+### Optional instrumentation backend for a test device
+
+If the legacy runner cannot start, you can build and install the separate
+test APK from a checkout with JDK 17, Android SDK platform 34 and build-tools
+34.0.0. Set ANDROID_HOME and choose the device serial explicitly.
+
+```sh
+bash android-server/instrumentation/build.sh .tmp/server.apk
+adb -s "$SERIAL" install .tmp/server.apk
+```
+
+Use `Device.connect({ serial, backend: 'instrumentation' })` or set
+`ADBK_BACKEND=instrumentation` for MCP. This explicit fallback shares the
+ADBK/1 protocol. It uses Android Instrumentation.getUiAutomation() and
+stores the random token in private app storage accessible to ADB via
+run-as. The self-instrumenting app is debuggable, has a loopback listener,
+and can interact with other apps during the test. Use only on a dedicated
+test device. The kit never installs the APK automatically. Each build uses
+a temporary signing key. Uninstall the previous test build before replacing
+it with a newly signed one. After closing the client, remove the APK with
+`adb -s "$SERIAL" uninstall io.adbk.instrumentation`.
+
+Read `deviceInfo().serverHint` after errors. A denied input must be checked
+on the screen before deciding whether to retry. Device policy can block
+either backend. OEM compatibility remains unverified.

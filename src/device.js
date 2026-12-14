@@ -43,7 +43,7 @@ export class ElementNotFound extends Error {
   }
 }
 
-const BACKENDS = new Set(['auto', 'server', 'shell']);
+const BACKENDS = new Set(['auto', 'server', 'shell', 'instrumentation']);
 
 export class Device {
   constructor({ serial, addr, persistent = true, backend = 'auto', trace, metrics, maxServerRestarts = 2, serverRetryCooldownMs = 2000 } = {}) {
@@ -131,7 +131,7 @@ export class Device {
       this._serverRestarts += 1;
     }
     await this._init();
-    if (this._backendPref !== 'server' && !this.session) return false;
+    if (this._backendPref === 'auto' && !this.session) return false;
     this._serverTried = true;
     const t0 = Date.now();
     const s = new OnDeviceServer(this);
@@ -145,7 +145,7 @@ export class Device {
       this._serverError = e; this.server = null;
       this._serverNextRetryAt = Date.now() + this._serverRetryCooldownMs;
       this.metrics.record('server.error', Date.now() - t0, { message: String(e.message || e).slice(0, 200) });
-      if (this._backendPref === 'server' || e.code === 'SERVER_BUSY') {
+      if (this._backendPref !== 'auto' || e.code === 'SERVER_BUSY') {
         if (e.code === 'SERVER_BUSY') this._serverTried = false;
         throw e;
       }
@@ -528,6 +528,12 @@ export class Device {
     return {
       serial: this.serial, manufacturer: lines[0] || '', model: lines[1] || '', android: lines[2] || '', sdk: Number(lines[3]) || null,
       screen: size ? { w: +size[1], h: +size[2] } : null, backend: this.server ? 'server' : 'shell', persistent: !!this.session,
+      serverMode: this.server ? (this.server.instrumentation ? 'instrumentation' : 'uiautomator') : null,
+      serverHint: /INJECT_EVENTS|injection denied|SecurityException/i.test(this._serverError?.message ?? '')
+        ? 'Android denied input. Check device debugging policy and test permissions. Verify the screen before retrying.'
+        : this._serverError && this._backendPref !== 'instrumentation'
+          ? 'If the legacy runner is restricted, install the optional test APK and select backend instrumentation.'
+          : null,
       serverError: this._serverError ? String(this._serverError.message).slice(0, 300) : null,
       sessionError: this._sessionError ? String(this._sessionError.message).slice(0, 300) : null,
     };

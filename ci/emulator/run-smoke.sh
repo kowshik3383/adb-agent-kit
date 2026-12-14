@@ -22,5 +22,8 @@ fi
 adb -s "$ANDROID_SERIAL" shell am force-stop io.adbk.smoke
 node ci/emulator/smoke.mjs
 if [[ ${EXPECTED_API:-} == 34 ]]; then timeout 300s node ci/emulator/journey.mjs; fi
+adb -s "$ANDROID_SERIAL" install .tmp/instrumentation.apk
+node ci/emulator/instrumentation.mjs
+adb -s "$ANDROID_SERIAL" uninstall io.adbk.instrumentation
 test "$(adb forward --list)" = "$before"
 if [[ ${EXPECTED_API:-} == 34 ]]; then bash ci/emulator/peer.sh; fi
