@@ -28,6 +28,13 @@ notes are superseded by this evidence. No npm release was made.
 | Incomplete shell responses | [46](https://github.com/kowshik3383/adb-agent-kit/pull/46) | daeac57ddc142a92ae14d610b8efa69e6c3d591f | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49089880717), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49089880886) |
 | Replay and stale references | [47](https://github.com/kowshik3383/adb-agent-kit/pull/47) | 2e1bade61ccb60e6675e13f9e226e13387ced803 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49091086800), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49091086823) |
 | Coverage and polling control | [48](https://github.com/kowshik3383/adb-agent-kit/pull/48) | c2742151246fe9c13dc5e092e787e93e54f43416 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49092433801), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49092433820) |
+| Extended evidence | [49](https://github.com/kowshik3383/adb-agent-kit/pull/49) | d753c9bd3f6cf43365b163cf3f67c69d01f03f71 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49093210470) |
+| Server ownership and transport recovery | [50](https://github.com/kowshik3383/adb-agent-kit/pull/50) | 3198cc4c03de6f2c16bcd6a6bb02229c15c2276b | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49094631584), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49094631581) |
+| Private output and recording variables | [51](https://github.com/kowshik3383/adb-agent-kit/pull/51) | 12265fc3bfe84aa11ebb9487c360b1f2745d0452 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49095939143), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49095939156) |
+| Permission dialog and cursor editing | [52](https://github.com/kowshik3383/adb-agent-kit/pull/52) | b3fbc21945fe7a6ae8a50b5ab0e656021f7f99d4 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49097290204), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49097290210) |
+| Independent ADB endpoints | [53](https://github.com/kowshik3383/adb-agent-kit/pull/53) | 59256ab5c3b8b41528e3ba180a88cc38b5bfd095 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49099034106), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49099034247) |
+| Incremental transfer and image buffers | [54](https://github.com/kowshik3383/adb-agent-kit/pull/54) | f03d5406626c2df8a85e6e8ba3285e667350e7c6 | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49100841859), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49100841775) |
+| Reuse identical parses | [55](https://github.com/kowshik3383/adb-agent-kit/pull/55) | a615ffd2f1825b6438c5d238e6efce9836bfa43b | [Node](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49317094964), [Android](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49317095873) |
 
 The #43 API 34 job stalled during peer shutdown after the assertions.
 The rerun also failed to complete. #44 bounded the wait and passed the
@@ -58,15 +65,33 @@ lines in its linked Actions log. The regression regenerates the aggregate.
 
 ## Remaining work
 
-Issues #6, #7, #8 and #25 are closed. See the [roadmap](ROADMAP.md).
-The API 34 stress test has 500 taps and 500 matching reads. Extend it to
-keyboard selection and system permission dialogs. Test unexpected process
-death across independent clients. Audit screenshots, reports and recordings
-for sensitive data. Verify the other release checks without publishing.
-[Event settling](bench/investigation.md) reduced dumps on a delayed screen.
-Measure immediate transitions and longer matched journeys with whole-tool
-CPU and peak memory. Token accounting needs a fixed agent task and
-tokenizer. The direct drivers do not generate agent tokens.
+Issues #6, #7, #8, #9 and #25 are closed. The #52 Node 24 job timed
+out before passing on retry. The #53 API 34 job passed on a fresh
+emulator after a setup timeout. #55 passed 128 tests locally before
+the workspace became unavailable. The last executable changes passed
+four Node versions and five Android images on main.
+
+The API 34 fixture denies a system permission request, edits Unicode
+with cursor and backspace keys and exercises 500 taps with 500 reads.
+Same-host clients contend for a lease per daemon endpoint and serial.
+An independent host or a second daemon can still target the same device.
+Verify abrupt process death, orphaned forwards and structured errors (#2, #3).
+
+Saved recordings use numbered input variables. Public reports omit screen
+evidence for flows with typing. Continue auditing shell arguments, trace
+output and trusted parent directories (#12). Validate MCP arguments before
+dispatch, review replay evidence and verify the release workflow without
+publishing (#5, #11, #13).
+
+[Measurements](bench/investigation.md) cover transfer, immediate taps
+and delayed navigation. Profile input injection and server traversal
+before changing quiet windows (#4, #23). The existing matched benchmark
+has eight operations. Extend it to 20, account for child processes and
+use a fixed tokenizer on a comparable agent task (#10, #22). Record a
+30-second MCP demonstration and document the architecture (#14, #26).
+Prototype an optional instrumentation APK and opt-in visual fallback
+for inaccessible content (#21, #24). Test the APK on an owner-supplied
+OEM device before claiming support.
 
 Keep [physical validation](https://github.com/kowshik3383/adb-agent-kit/issues/1)
 with the owner. No new phone or OEM support claim is warranted. No

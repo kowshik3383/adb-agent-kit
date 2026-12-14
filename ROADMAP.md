@@ -24,24 +24,22 @@ not close its parent issue.
 - [Architecture](https://github.com/kowshik3383/adb-agent-kit/issues/2) and
   [server lifecycle](https://github.com/kowshik3383/adb-agent-kit/issues/3)
   still need consistent structured error coverage, killed-client recovery
-  and proof against duplicate starts across independent clients.
+  and cross-host coordination. Same-host startup now uses a lease per ADB endpoint and serial.
 - [Mock transport](https://github.com/kowshik3383/adb-agent-kit/issues/6)
   covers daemon replacement, truncated shell output and split exit markers.
   [Emulators](https://github.com/kowshik3383/adb-agent-kit/issues/7)
   cover simultaneous API 34 devices and induced fallback.
 - The [fixture](https://github.com/kowshik3383/adb-agent-kit/issues/8)
   covers login, duplicate labels, WebView, failures and permissions.
-  Extend [end-to-end tests](https://github.com/kowshik3383/adb-agent-kit/issues/9)
-  beyond focused Unicode input and 1,000 mixed operations to include
-  keyboard selection and system permission dialogs.
+  [API 34 tests](https://github.com/kowshik3383/adb-agent-kit/issues/9) verify cursor editing and permission denial.
 
 ## Performance and product work
 
 - [Performance](https://github.com/kowshik3383/adb-agent-kit/issues/4)
-  includes incremental trees, screenshot buffer reuse, MCP response size
-  and launch timing. [Event-driven settling](https://github.com/kowshik3383/adb-agent-kit/issues/23)
-  reduced dumps on a delayed transition. Verify the latency target on
-  immediate transitions and additional apps.
+  now includes versioned XML transfers and bounded image buffer reuse.
+  Measure MCP response size, cold launch and server traversal. [Event-driven settling](https://github.com/kowshik3383/adb-agent-kit/issues/23)
+  reduced dumps on a delayed transition. The immediate counter still needs
+  a p95 below 150 ms. See [measurements](bench/investigation.md).
 - [Comparisons](https://github.com/kowshik3383/adb-agent-kit/issues/10)
   and [longer journeys](https://github.com/kowshik3383/adb-agent-kit/issues/22)
   need larger matched samples, whole-tool resource accounting and a
