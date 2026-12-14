@@ -1,3 +1,4 @@
+import { journey } from './journey.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ const pkg = 'io.adbk.smoke';
 const ready = 'Fixture ready', done = 'Fixture confirmed', button = 'CONFIRM FIXTURE';
 const field = 'Fixture input', row = 'Fixture row 0';
 const env = {
-  tool, serial, iterations, node: process.version, sha: String(run('git', 'rev-parse', 'HEAD')).trim(),
+  tool, serial, iterations, operations: journey.length, node: process.version, sha: String(run('git', 'rev-parse', 'HEAD')).trim(),
   api: shell('getprop', 'ro.build.version.sdk'), android: shell('getprop', 'ro.build.version.release'),
   build: shell('getprop', 'ro.build.fingerprint'), size: shell('wm', 'size'), density: shell('wm', 'density'),
   adb: String(run('adb', 'version')).split('\n')[0],
@@ -35,11 +36,21 @@ async function wait(get, check) {
   throw new Error('fixture condition timed out');
 }
 const visible = text => items => items.some(item => item.text === text);
-const nodes = () => parseHierarchy(shell('uiautomator dump /data/local/tmp/fixture.xml >/dev/null && cat /data/local/tmp/fixture.xml'));
+const rawXml = () => shell('uiautomator dump /data/local/tmp/fixture.xml >/dev/null && cat /data/local/tmp/fixture.xml');
+const nodes = () => parseHierarchy(rawXml());
+const observations = [];
+function observe(text) {
+  assert.ok(text.includes(ready));
+  observations.push(text);
+}
 const tap = item => shell('input', 'tap', String(item.cx), String(item.cy));
 const raw = {
   launch: async () => { shell('am', 'start', '-W', '-n', pkg + '/.MainActivity'); await wait(nodes, visible(ready)); },
-  hierarchy: () => assert.ok(visible(ready)(nodes())),
+  hierarchy: () => {
+    const xml = rawXml();
+    assert.ok(visible(ready)(parseHierarchy(xml)));
+    observe(xml);
+  },
   lookup: () => assert.ok(visible(button)(nodes())),
   tap: async () => { tap(nodes().find(x => x.text === button)); await wait(nodes, visible(done)); },
   input: async () => {
@@ -62,7 +73,12 @@ const kit = {
     await device.launch(pkg);
     await device.waitFor({ text: ready });
   },
-  hierarchy: async () => assert.ok(visible(ready)((await device.snapshot()).items)),
+  hierarchy: async () => {
+    const snap = await device.snapshot();
+    assert.equal(snap.via, 'server');
+    assert.ok(visible(ready)(snap.items));
+    observe(snap.text);
+  },
   lookup: () => device.waitFor({ text: button }),
   tap: () => device.tap({ text: button }, { until: { text: done }, settleTimeout: 15000 }),
   input: async () => {
@@ -101,7 +117,7 @@ const appium = {
     await request('/appium/device/activate_app', { appId: pkg });
     await element(ready);
   },
-  hierarchy: async () => assert.ok((await request('/source')).includes(ready)),
+  hierarchy: async () => observe(await request('/source')),
   lookup: () => element(button),
   tap: async () => { await request('/element/' + await element(button) + '/click', {}); await element(done); },
   input: async () => {
@@ -128,11 +144,12 @@ function flow(...commands) {
 }
 const maestro = {
   launch: () => flow('launchApp', { assertVisible: ready }),
-  hierarchy: () => assert.ok(String(run('maestro', '--device', serial, 'hierarchy')).includes(ready)),
+  hierarchy: () => observe(String(run('maestro', '--device', serial, 'hierarchy'))),
   lookup: () => flow({ assertVisible: button }),
   tap: () => flow({ tapOn: button }, { assertVisible: done }),
   input: () => flow({ tapOn: field }, { inputText: 'hello' }, { assertVisible: 'hello' }),
   screenshot: () => {
+    rmSync(join(tmp, 'capture.png'), { force: true });
     flow({ takeScreenshot: join(tmp, 'capture') });
     return readFileSync(join(tmp, 'capture.png'));
   },
@@ -164,7 +181,7 @@ try {
     shell('am', 'force-stop', pkg);
     try {
       await measure(i, 'journey', async () => {
-        for (const op of ['launch', 'hierarchy', 'lookup', 'hierarchy', 'tap', 'screenshot', 'scroll', 'input']) {
+        for (const op of journey) {
           await measure(i, op, driver[op]);
         }
       });
@@ -181,6 +198,9 @@ try {
       if (rows.length) summary.push({ op, cold, n: rows.length, failures: rows.length - ok.length,
         ms: [50, 95, 99].map(p => percentile(ok.map(r => r.ms), p)) });
     }
+  }
+  if (process.env.ADBK_OBSERVATIONS) {
+    writeFileSync(process.env.ADBK_OBSERVATIONS, JSON.stringify(observations), { mode: 0o600 });
   }
   console.log('FIXTURE_RESULT ' + JSON.stringify({ env, summary, samples }));
   await device?.close();
