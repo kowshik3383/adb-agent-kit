@@ -22,6 +22,11 @@ export interface ScreenSize {
 }
 
 export interface Snapshot {
+  ocr?: {
+    width: number;
+    height: number;
+    words: Array<{ text: string; confidence: number; x: number; y: number }>;
+  };
   items: Array<Record<string, unknown>>;
   screen: ScreenSize;
   app: string | null;
@@ -86,7 +91,7 @@ export class Device {
   }): Promise<Device>;
   run(cmd: string, opts?: { timeout?: number }): Promise<{ stdout: string; stderr: string; code: number | null; raw: Buffer; via: string }>;
   runOk(cmd: string, what?: string): Promise<{ stdout: string; stderr: string; code: number | null; raw: Buffer; via: string }>;
-  snapshot(opts?: { diff?: boolean }): Promise<Snapshot>;
+  snapshot(opts?: { diff?: boolean; ocr?: boolean }): Promise<Snapshot>;
   observe(): Promise<Snapshot>;
   screenshot(opts?: { format?: 'png' | 'jpeg'; maxWidth?: number; quality?: number; path?: string }): Promise<Buffer>;
   screenSize(): Promise<ScreenSize>;

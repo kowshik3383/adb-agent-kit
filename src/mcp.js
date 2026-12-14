@@ -30,7 +30,7 @@ export const TOOLS = [
   {
     name: 'snapshot',
     description: 'Read the current screen as compact text: one line per visible element with [ref], role, label, #id, flags and tap coordinates. Set diff:true to also get added/removed/changed elements since the previous snapshot. Cheap; use instead of screenshots.',
-    inputSchema: { type: 'object', properties: { ...serialProp, diff: { type: 'boolean', description: 'Include a change summary vs. the previous snapshot.' } } },
+    inputSchema: { type: 'object', properties: { ...serialProp, ocr: { type: 'boolean', description: 'Request local OCR only for an unlabeled screen. Requires host ADBK_OCR=1 and Tesseract.' }, diff: { type: 'boolean', description: 'Include a change summary vs. the previous snapshot.' } } },
   },
   {
     name: 'act',
@@ -199,6 +199,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
   async function callTool(name, a = {}) {
     try {
       validateToolCall(name, a);
+      if (name === 'snapshot' && a.ocr && env.ADBK_OCR !== '1') throw new Error('OCR disabled by host');
       if (name === 'list_devices') {
         const l = await listDevices(adbAddress(env));
         return text(l.length ? l.map((d) => `${d.serial}\t${d.state}`).join('\n') : 'No devices. Start an emulator or connect a phone with USB debugging on.');
@@ -213,7 +214,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
       }
       const d = await getDevice(a.serial);
       if (name === 'snapshot') {
-        const s = await d.snapshot({ diff: !!a.diff });
+        const s = await d.snapshot({ diff: !!a.diff, ocr: a.ocr });
         return text(s.text + (s.diff ? '\n\nChange:\n' + formatDiff(s.diff) : ''));
       }
       if (name === 'act') { const r = await runSteps(d, a.steps || []); const o = text(formatResult(r)); if (!r.ok) o.isError = true; return o; }

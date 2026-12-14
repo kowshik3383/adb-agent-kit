@@ -48,6 +48,14 @@ jobs:
         run: |
           sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
           bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
+      - name: Provision optional English OCR for the Canvas fixture
+        if: matrix.api-level == 34
+        run: |
+          if ! command -v tesseract; then
+            sudo apt-get update
+            sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          fi
+          tesseract --version
       - name: Run Android emulator UI smoke
         env:
           EXPECTED_API: ${{ matrix.api-level }}

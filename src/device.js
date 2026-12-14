@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import crypto from 'node:crypto';
+import { withOcr } from './ocr.js';
 import { writePrivate } from './privacy.js';
 import { adbAddress, listDevices, runShell, AdbError, ShellSession, ShellSessionError } from './protocol.js';
 import { OnDeviceServer } from './server.js';
@@ -203,7 +204,8 @@ export class Device {
     return xml;
   }
 
-  async snapshot({ diff = false } = {}) {
+  async snapshot({ diff = false, ocr = false } = {}) {
+    if (typeof ocr !== 'boolean') throw new TypeError('ocr must be boolean');
     await this._ensureServer();
     const t0 = Date.now();
     let xml = null, via = 'shell';
@@ -212,7 +214,8 @@ export class Device {
       catch (e) { await this._dropServer(e); }
     }
     if (!xml) xml = await this._dump();
-    return this._snapshotFromXml(xml, via, t0, diff);
+    const snapshot = this._snapshotFromXml(xml, via, t0, diff);
+    return ocr ? withOcr(this, snapshot) : snapshot;
   }
 
   _snapshotFromXml(xml, via, t0, diff = false) {
