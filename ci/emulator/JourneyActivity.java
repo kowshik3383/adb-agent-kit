@@ -26,6 +26,18 @@ public final class JourneyActivity extends Activity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (getIntent().getBooleanExtra("canvas", false)) {
+            setContentView(new android.view.View(this) {
+                @Override protected void onDraw(android.graphics.Canvas canvas) {
+                    canvas.drawColor(android.graphics.Color.WHITE);
+                    android.graphics.Paint paint = new android.graphics.Paint(1);
+                    paint.setTextSize(getWidth() / 9f);
+                    paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                    canvas.drawText("Continue", getWidth() / 2f, getHeight() / 2f, paint);
+                }
+            });
+            return;
+        }
         layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setFocusableInTouchMode(true);

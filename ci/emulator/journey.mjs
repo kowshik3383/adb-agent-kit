@@ -8,9 +8,17 @@ const pkg = 'io.adbk.smoke', permission = 'android.permission.CAMERA';
 const device = await Device.connect({ serial, backend: 'server' });
 // am start -W can block on activity-manager timing even after dispatch.
 // Verify the launch command and wait for this activity's specific UI below.
-const start = async () => {
-  const result = await device.runOk('am start -n io.adbk.smoke/.JourneyActivity');
+const start = async (extra = '') => {
+  const result = await device.runOk('am start -n io.adbk.smoke/.JourneyActivity' + extra);
   assert.doesNotMatch(result.stdout + result.stderr, /Error:|Exception/);
+  const deadline = Date.now() + 30000;
+  let focus = '';
+  do {
+    focus = (await device.run('dumpsys window | grep mCurrentFocus')).stdout;
+    if (focus.includes('io.adbk.smoke/') && focus.includes('JourneyActivity')) return;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  } while (Date.now() < deadline);
+  assert.fail('JourneyActivity never took window focus: ' + focus);
 };
 const wait = text => device.waitFor({ text }, { timeout: 10000 });
 try {
@@ -107,8 +115,24 @@ try {
   console.log('Verified 500 taps and 500 matching reads on API 34');
   await device.tap('Open page', { until: 'Page offline', settleTimeout: 15000 });
   await wait('Page offline');
+  await device.waitFor({ text: 'Fixture article' }, { timeout: 15000 });
   const page = await device.snapshot();
+  assert.ok(page.items.some(n => n.text === 'Fixture article'), 'expected native WebView accessibility on API 34');
   console.log('Offline page loaded, article exposed by accessibility:', page.items.some(n => n.text === 'Fixture article'));
+  await device.runOk('am force-stop io.adbk.smoke');
+  await start(' --ez canvas true');
+  const deadline = Date.now() + 15000;
+  let canvas;
+  do {
+    if (canvas) await new Promise(resolve => setTimeout(resolve, 100));
+    canvas = await device.snapshot();
+  } while ((canvas.app !== pkg || canvas.items.some(n => n.text || n.desc)) && Date.now() < deadline);
+  assert.equal(canvas.app, pkg);
+  assert.equal(canvas.ocr, undefined);
+  const visual = await device.snapshot({ ocr: true });
+  assert.ok(visual.ocr?.words.some(word => word.text === 'Continue'), visual.text);
+  assert.ok(!visual.items.some(n => n.text === 'Continue'));
+  console.log('Verified opt-in local OCR on unlabeled Canvas');
 } finally {
   await device.close();
 }

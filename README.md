@@ -260,3 +260,19 @@ The server source deliberately uses hidden/reflective `getAutomatorBridge().mUiA
 See [`ROADMAP.md`](ROADMAP.md) for the prioritized next steps.
 
 MIT.
+
+### Unlabeled Canvas and WebView screens
+
+Try a normal snapshot first. Android can expose WebView headings through
+accessibility. If the tree has no nonblank labels, an explicit
+`await d.snapshot({ ocr: true })` runs a locally installed Tesseract
+with English data. MCP also requires the host setting `ADBK_OCR=1`
+and a snapshot request with `ocr: true`. Default calls never run OCR.
+Use a trusted PATH. A full PNG goes through a local pipe and recognized
+text is returned to the caller, so avoid sensitive screens.
+
+Read `snapshot.ocr.words` for estimated word centers in screenshot
+pixels. Confidence below 60 is discarded. Verify the image and orientation
+before using coordinates. Estimates never become refs, replay targets
+or evidence of a stable destination. Text recognition cannot identify
+arbitrary icons, hidden DOM nodes or content protected from capture.

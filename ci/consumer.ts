@@ -3,7 +3,8 @@ import { Device, DevicePool, type Snapshot, ShellSessionError } from 'adb-agent-
 export async function capture(serial: string): Promise<Buffer> {
   const device = await Device.connect({ serial, backend: 'auto' });
   try {
-    const screen: Snapshot = await device.snapshot({ diff: true });
+    const screen: Snapshot = await device.snapshot({ diff: true, ocr: false });
+    screen.ocr?.words.map(word => word.confidence.toFixed(2));
     if (screen.items.length) await device.tap({ text: 'Confirm' }, { until: { text: 'Confirmed' }, settle: true });
     return await device.screenshot({ format: 'png' });
   } catch (error) {
