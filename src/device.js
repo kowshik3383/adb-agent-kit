@@ -216,15 +216,24 @@ export class Device {
   }
 
   _snapshotFromXml(xml, via, t0, diff = false) {
-    const nodes = parseHierarchy(xml);
-    const root = nodes[0];
-    const screen = root ? { w: root.bounds.x2, h: root.bounds.y2 } : { w: 0, h: 0 };
-    const items = nodes.filter((n) => isInteresting(n, screen)).map((n, ref) => ({ ...n, ref }));
-    const app = pickApp(nodes);
-    const hash = crypto.createHash('sha1').update(items.map((n) => `${n.cls}|${n.text}|${n.desc}|${n.id}|${n.cx},${n.cy}|${n.checked}`).join('\n')).digest('hex');
+    // Only reuse a parse after a new read confirms byte-for-byte equivalent XML.
+    let parsed = this._parsed;
+    if (!parsed || parsed.xml !== xml) {
+      const nodes = parseHierarchy(xml);
+      const root = nodes[0];
+      const screen = root ? { w: root.bounds.x2, h: root.bounds.y2 } : { w: 0, h: 0 };
+      const items = nodes.filter((n) => isInteresting(n, screen)).map((n, ref) => ({ ...n, ref }));
+      const app = pickApp(nodes);
+      const hash = crypto.createHash('sha1').update(items.map((n) => `${n.cls}|${n.text}|${n.desc}|${n.id}|${n.cx},${n.cy}|${n.checked}`).join('\n')).digest('hex');
+      parsed = { xml, items, screen, app, hash, text: compact(items, screen, app) };
+      this._parsed = xml.length <= 1024 * 1024 ? parsed : null;
+    }
+    const { app, hash, text } = parsed;
+    const screen = { ...parsed.screen };
+    const items = parsed.items.map(item => ({ ...item, bounds: { ...item.bounds } }));
     const prev = this._last;
     const ms = Date.now() - t0;
-    const snap = { items, screen, app, hash, text: compact(items, screen, app), ms, via, at: Date.now() };
+    const snap = { items, screen, app, hash, text, ms, via, at: Date.now() };
     if (diff) snap.diff = diffSnapshots(prev, snap);
     this.metrics.record('snapshot', ms, { via });
     this._last = snap;
@@ -525,6 +534,6 @@ export class Device {
     await Promise.allSettled([this._starting, this._initPromise]);
     try { await this.server?.close(); } catch { /* best effort */ }
     try { this.session?.close(); } catch { /* best effort */ }
-    this.server = null; this.session = null;
+    this.server = null; this.session = null; this._parsed = null;
   }
 }
