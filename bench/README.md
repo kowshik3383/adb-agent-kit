@@ -74,3 +74,5 @@ response using cl100k_base from js-tiktoken 1.0.21 after timing. The kit
 returns compact text, ADB and Appium return XML and Maestro returns CLI
 text. Representation and content differ. No model runs, so these counts
 measure input size only. Actual LLM usage and cost are unavailable.
+
+For 5, 10 and 20 operation comparisons with one Maestro flow per journey, see the [matched study](MATCHED.md).
