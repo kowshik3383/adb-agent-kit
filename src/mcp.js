@@ -172,6 +172,8 @@ export function validateToolCall(name, args) {
 }
 
 export function createMcpServer({ input = process.stdin, output = process.stdout, env = process.env, idleTimeoutMs = Number(env.ADBK_IDLE_TIMEOUT_MS ?? 300000) } = {}) {
+  const observeOnly = env.ADBK_OBSERVE_ONLY === '1';
+  const tools = observeOnly ? TOOLS.filter(tool => ['list_devices', 'device_info', 'snapshot'].includes(tool.name)) : TOOLS;
   const devices = new Map();
   let idleTimer = null;
   const closeDevices = async () => {
@@ -198,6 +200,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
 
   async function callTool(name, a = {}) {
     try {
+      if (observeOnly && !tools.some(tool => tool.name === name)) throw new Error('Observation-only mode');
       validateToolCall(name, a);
       if (env.ADBK_DISABLE_FILE_PATHS === '1') {
         const steps = name === 'replay' ? a.recording?.steps : a.steps;
@@ -258,7 +261,7 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
     const { id, method, params } = msg;
     if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: pkg.name, version: pkg.version } } });
     if (method === 'ping') return send({ id, result: {} });
-    if (method === 'tools/list') return send({ id, result: { tools: TOOLS } });
+    if (method === 'tools/list') return send({ id, result: { tools } });
     if (method === 'tools/call') return send({ id, result: await callTool(params?.name, params?.arguments) });
     send({ id, error: { code: -32601, message: `method not found: ${method}` } });
   }

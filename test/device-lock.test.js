@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lockCommand } from '../src/device-lock.js';
+import { lockCommand, acquireDeviceLock } from '../src/device-lock.js';
 
 test('device owner rejects a rival, recovers from death and releases on EOF', { timeout: 10000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'adbk-lease-'));
@@ -34,4 +34,23 @@ test('device owner rejects a rival, recovers from death and releases on EOF', { 
   successor.child.stdin.end();
   await successor.closed;
   assert.ok(!existsSync(lock));
+});
+
+test('only reconnect retries busy locks and yields to a persistent owner', async () => {
+  const busy = Object.assign(new Error('busy'), { code: 'SERVER_BUSY' });
+  let calls = 0;
+  const occupied = async () => { calls++; throw busy; };
+  await assert.rejects(acquireDeviceLock({}, occupied), busy);
+  assert.equal(calls, 1);
+  const device = { _serverRestarts: 1 };
+  await assert.rejects(acquireDeviceLock(device, occupied), busy);
+  assert.equal(calls, 6);
+  const owner = {};
+  assert.equal(await acquireDeviceLock(device, async () => {
+    if (++calls === 7) throw busy;
+    return owner;
+  }), owner);
+  assert.equal(calls, 8);
+  await assert.rejects(acquireDeviceLock(device, async () => { calls++; throw Error('offline'); }), /offline/);
+  assert.equal(calls, 9);
 });
