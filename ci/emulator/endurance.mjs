@@ -10,7 +10,9 @@ assert.equal(serial, 'emulator-5554');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 const shell = (...args) => execFileSync('adb', ['-s', serial, 'shell', ...args], { timeout: 20000, encoding: 'utf8' }).trim();
 assert.equal(shell('getprop', 'ro.kernel.qemu'), '1');
-const report = data => appendFileSync('.tmp/endurance.jsonl', JSON.stringify(data) + '\n');
+const profile = process.argv[2] === '--profile';
+const windows = profile ? [40, 10] : [undefined, 40];
+const report = data => profile ? console.log('PROFILE_RESULT ' + JSON.stringify(data)) : appendFileSync('.tmp/endurance.jsonl', JSON.stringify(data) + '\n');
 const pkg = 'io.adbk.smoke';
 const device = await Device.connect({ serial, backend: 'server' });
 const samples = [[], []];
@@ -22,7 +24,7 @@ const launch = async () => {
 };
 try {
   await launch();
-  for (let i = 0; i < 1000 || performance.now() - start < 3600000; i++) {
+  for (let i = 0; profile ? i < 200 : (i < 1000 || performance.now() - start < 3600000); i++) {
     if (i === 250 || i === 750) {
       const t = performance.now();
       if (i === 250) {
@@ -39,17 +41,24 @@ try {
     const group = Math.floor(i / 2) % 2;
     const until = { text: i % 2 ? 'Fixture ready' : 'Fixture confirmed' };
     const t = performance.now();
-    const result = await device.tap({ x: button.cx, y: button.cy }, { until, ...(group ? { stableMs: 40 } : {}), settleTimeout: 5000 });
+    const result = await device.tap({ x: button.cx, y: button.cy }, { until, stableMs: windows[group], settleTimeout: 5000 });
     assert.ok(result.settled);
     assert.equal(device._last.via, 'server');
     assert.equal(device.server.waiters.length, 0);
     const ms = performance.now() - t;
+    assert.ok(device._last.items.some(item => item.text === until.text));
     samples[group].push(ms);
     report({ action: i + 1, group, ms, rss: process.memoryUsage.rss(), cpu: process.cpuUsage(), resources: process.getActiveResourcesInfo().length });
 
-    await sleep(2500);
+    if (!profile) await sleep(2500);
   }
-  samples.forEach((rows, group) => report({ group, count: rows.length, elapsed: performance.now() - start, p95: percentile(rows, 95) }));
+  samples.forEach((rows, group) => report({ group, stableMs: windows[group] ?? 180, count: rows.length, elapsed: performance.now() - start, p95: percentile(rows, 95) }));
+  if (profile) {
+    const p95 = samples.map(rows => percentile(rows, 95));
+    if (p95[1] >= 150 || p95[1] > p95[0]) {
+      console.warn('::warning::Check destination latency. p95 (40 ms, 10 ms) = ' + p95.join(', '));
+    }
+  }
 } finally {
   await device.close();
 }
