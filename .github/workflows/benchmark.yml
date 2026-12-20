@@ -2,6 +2,10 @@ name: fixture benchmark
 on:
   workflow_dispatch:
     inputs:
+      assisted:
+        type: boolean
+        description: Use explicit fixture postconditions with the interactive policy
+        default: false
       interactive:
         type: boolean
         description: Run multi-turn compact evaluation using Qwen2.5 3B
@@ -40,10 +44,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((inputs.agent || inputs.interactive) && '[0,1,2,3,4,5]' || '[0]') }}
+        shard: ${{ fromJSON((inputs.agent || (inputs.interactive || inputs.assisted)) && '[0,1,2,3,4,5]' || '[0]') }}
     timeout-minutes: 240
     env:
-      INTERACTIVE: ${{ inputs.interactive || false }}
+      ASSISTED: ${{ inputs.assisted || false }}
+      INTERACTIVE: ${{ (inputs.interactive || inputs.assisted) || false }}
       MODEL_SHARD: ${{ matrix.shard }}
       VERIFIED_JOURNEY: ${{ inputs.optimized || false }}
       MATCHED_SIZE: ${{ inputs.size || '5' }}
@@ -71,33 +76,33 @@ jobs:
           bash ci/emulator/install-sdk.sh "platforms;android-34" "build-tools;34.0.0" emulator
           bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
       - name: Provision Appium
-        if: (inputs.agent || inputs.interactive) != true && contains(env.TOOLS, 'appium')
+        if: (inputs.agent || (inputs.interactive || inputs.assisted)) != true && contains(env.TOOLS, 'appium')
         run: |
           npm install -g appium@2.19.0
           appium driver install uiautomator2@4.2.9
       - name: Provision Maestro
-        if: (inputs.agent || inputs.interactive) != true && contains(env.TOOLS, 'maestro')
+        if: (inputs.agent || (inputs.interactive || inputs.assisted)) != true && contains(env.TOOLS, 'maestro')
         run: |
           curl -fsSL https://github.com/mobile-dev-inc/maestro/releases/download/cli-1.40.3/maestro.zip -o /tmp/maestro.zip
           echo "80b753d4c725967b32b1be0dd8961c93d3b1422f66eb795e1fdcdbe677b0a2d5  /tmp/maestro.zip" | sha256sum -c
           unzip -q /tmp/maestro.zip -d /tmp
           echo /tmp/maestro/bin >> "$GITHUB_PATH"
       - name: Start isolated CPU model
-        if: inputs.agent || inputs.interactive
+        if: inputs.agent || (inputs.interactive || inputs.assisted)
         run: |
           docker run -d --name local-model -p 127.0.0.1:11434:11434 ollama/ollama@sha256:50ab2378567a62b811a2967759dd91f254864c3495cbe50576bd8a85bc6edd56
           curl -fsS --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:11434/api/version
-          docker exec local-model ollama pull ${{ inputs.interactive && 'qwen2.5:3b' || 'qwen2.5:0.5b' }}
+          docker exec local-model ollama pull ${{ (inputs.interactive || inputs.assisted) && 'qwen2.5:3b' || 'qwen2.5:0.5b' }}
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: default
           arch: x86_64
           profile: pixel_6
-          script: ${{ (inputs.agent || inputs.interactive) && 'bash bench/run-model.sh' || 'bash bench/run-fixture.sh' }}
+          script: ${{ (inputs.agent || (inputs.interactive || inputs.assisted)) && 'bash bench/run-model.sh' || 'bash bench/run-fixture.sh' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ (inputs.agent || inputs.interactive) && format('model-{0}', matrix.shard) || 'fixture-raw' }}
+          name: ${{ (inputs.agent || (inputs.interactive || inputs.assisted)) && format('model-{0}', matrix.shard) || 'fixture-raw' }}
           path: .tmp/results/
           if-no-files-found: warn
