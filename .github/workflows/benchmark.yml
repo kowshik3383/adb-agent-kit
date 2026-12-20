@@ -2,6 +2,11 @@ name: fixture benchmark
 on:
   workflow_dispatch:
     inputs:
+      size:
+        description: Matched single-flow journey length
+        type: choice
+        options: ['5', '10', '20']
+        default: '5'
       iterations:
         description: Journeys per tool (1-100)
         default: '3'
@@ -20,9 +25,9 @@ permissions:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     env:
-      JOURNEY_STEPS: '20'
+      MATCHED_SIZE: ${{ inputs.size || '5' }}
       ITERATIONS: ${{ inputs.iterations || '2' }}
       TOOLS: ${{ inputs.tools || 'adb kit appium maestro' }}
       ANDROID_SERIAL: emulator-5554

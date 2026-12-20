@@ -19,7 +19,7 @@ const pkg = 'io.adbk.smoke';
 const ready = 'Fixture ready', done = 'Fixture confirmed', button = 'CONFIRM FIXTURE';
 const field = 'Fixture input', row = 'Fixture row 0';
 const env = {
-  tool, serial, iterations, operations: journey.length, node: process.version, sha: String(run('git', 'rev-parse', 'HEAD')).trim(),
+  protocol: process.env.MATCHED_SIZE ? "matched-flow" : "per-step", tool, serial, iterations, operations: journey.length, node: process.version, sha: String(run('git', 'rev-parse', 'HEAD')).trim(),
   api: shell('getprop', 'ro.build.version.sdk'), android: shell('getprop', 'ro.build.version.release'),
   build: shell('getprop', 'ro.build.fingerprint'), size: shell('wm', 'size'), density: shell('wm', 'density'),
   adb: String(run('adb', 'version')).split('\n')[0],
@@ -156,6 +156,31 @@ const maestro = {
   scroll: () => flow({ assertVisible: row }, { swipe: { start: '50%,70%', end: '50%,30%', duration: 300 } },
     { assertNotVisible: row }, { assertVisible: done }),
 };
+function singleFlow() {
+  const captures = [];
+  const commands = journey.flatMap(op => {
+    if (op === 'screenshot') {
+      const path = join(tmp, 'capture-' + captures.length);
+      rmSync(path + '.png', { force: true });
+      captures.push(path + '.png');
+      return [{ takeScreenshot: path }];
+    }
+    return {
+      launch: ['launchApp', { assertVisible: ready }],
+      lookup: [{ assertVisible: button }],
+      tap: [{ tapOn: button }, { assertVisible: done }],
+      scroll: [{ assertVisible: row }, { swipe: { start: '50%,70%', end: '50%,30%', duration: 300 } },
+        { assertNotVisible: row }, { assertVisible: done }],
+      input: [{ tapOn: field }, { inputText: 'hello' }, { assertVisible: 'hello' }],
+    }[op];
+  });
+  flow(...commands);
+  for (const file of captures) {
+    const png = readFileSync(file);
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(png.readUInt32BE(16), 1080);
+  }
+}
 const driver = { kit, adb: raw, appium, maestro }[tool];
 const samples = [];
 async function measure(iteration, op, action) {
@@ -181,6 +206,7 @@ try {
     shell('am', 'force-stop', pkg);
     try {
       await measure(i, 'journey', async () => {
+        if (process.env.MATCHED_SIZE && tool === 'maestro') return singleFlow();
         for (const op of journey) {
           await measure(i, op, driver[op]);
         }
