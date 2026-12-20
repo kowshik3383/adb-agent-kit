@@ -84,5 +84,6 @@ jobs:
         with:
           name: fixture-display
           path: .tmp/demo-*.png
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: error
