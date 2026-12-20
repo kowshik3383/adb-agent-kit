@@ -77,3 +77,12 @@ jobs:
           name: emulator-api-${{ matrix.api-level }}-failure
           path: .tmp/emulator-failure.png
           if-no-files-found: ignore
+
+      - name: Save fixture display examples
+        if: success() && matrix.api-level == 34
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixture-display
+          path: .tmp/demo-*.png
+          retention-days: 7
+          if-no-files-found: error
