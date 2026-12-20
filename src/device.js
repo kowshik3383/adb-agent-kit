@@ -362,12 +362,17 @@ export class Device {
     validateDestination(o.until);
     if (o.fastTap === true) {
       if (o.settle === false || o.until == null) throw new TypeError('fastTap requires settling with a destination');
-      if (findNode((await this.snapshot()).items, o.until)) throw new Error('fastTap destination is already visible');
       o = { ...o, stableMs: o.stableMs ?? 10 };
     }
     nonnegative(o.stableMs ?? 180, 'stableMs');
     nonnegative(o.settleTimeout ?? 2000, 'settleTimeout');
     const n = await this._resolve(sel, o);
+    if (o.fastTap === true) {
+      // Resolve refs against the caller's observation before refreshing it.
+      // Named selectors and refs already took a fresh snapshot in _resolve.
+      const before = sel?.x != null && sel?.y != null ? await this.snapshot() : this._last;
+      if (findNode(before.items, o.until)) throw new Error('fastTap destination is already visible');
+    }
     await this._ensureServer();
     if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy, o.fastTap === true));
     else await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');

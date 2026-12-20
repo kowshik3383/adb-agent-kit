@@ -25,3 +25,21 @@ test('fastTap requests one injection, then requires the destination', async () =
   await assert.rejects(d.tap(point, { fastTap: true, until: 'Done' }), /missing destination/);
   assert.deepEqual(calls, [[2, 3, true]]);
 });
+
+test('fastTap validates a ref against the original observation', async () => {
+  const d = new Device({ persistent: false });
+  d._last = { items: [{ text: 'Next' }] };
+  d.snapshot = async () => (d._last = { items: [{ text: 'Different' }] });
+  await assert.rejects(d.tap({ ref: 0 }, { fastTap: true, until: 'Done' }), { code: 'STALE_REF' });
+});
+
+test('fastTap checks the destination on the same screen as the named control', async () => {
+  const d = new Device({ persistent: false });
+  let reads = 0;
+  d.snapshot = async () => {
+    reads++;
+    return (d._last = { items: [{ text: 'Next' }, { text: 'Done' }] });
+  };
+  await assert.rejects(d.tap({ text: 'Next' }, { fastTap: true, until: 'Done' }), /already visible/);
+  assert.equal(reads, 1);
+});
