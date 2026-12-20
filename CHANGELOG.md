@@ -13,6 +13,8 @@ after explicit owner authorization and a green release commit.
 
 ## Unreleased
 
+- Canvas fixture readiness checks both the foreground package and expected OCR word. See the [0.3.0 draft](docs/release-candidate.md).
+
 - Server settling checks accessibility events and the requested destination.
 - Disconnected shell commands can report `COMMAND_OUTCOME_UNKNOWN`.
   Check device state before deciding whether to retry.

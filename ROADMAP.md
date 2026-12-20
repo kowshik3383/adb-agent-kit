@@ -1,5 +1,7 @@
 # Roadmap
 
+
+See the [candidate checklist and validation evidence](docs/release-candidate.md).
 See the [verification record](AGENT_HANDOFF_AND_STATUS.md) and
 [Android evidence](docs/compatibility.md). An implemented subtask does
 not close its parent issue.
@@ -57,7 +59,7 @@ not close its parent issue.
 - [APK server](https://github.com/kowshik3383/adb-agent-kit/issues/21),
   [WebView or vision](https://github.com/kowshik3383/adb-agent-kit/issues/24)
   and [MCP demo](https://github.com/kowshik3383/adb-agent-kit/issues/26)
-  remain separate proposals.
+  have different coverage. The instrumentation backend and local OCR have fixture tests. Broader WebView support and an MCP walkthrough remain open.
 
 ## Unscheduled ideas
 
