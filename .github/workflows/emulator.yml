@@ -3,6 +3,10 @@ name: emulator
 on:
   workflow_dispatch:
     inputs:
+      extended:
+        type: boolean
+        description: Six hours of API 34 actions across two sequential three-hour sessions
+        default: false
       endurance:
         type: boolean
         default: false
@@ -22,17 +26,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: emulator-${{ github.ref }}
+  group: emulator-${{ github.ref }}-${{ inputs.extended || false }}
   cancel-in-progress: true
 
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.endurance && 110 || 30 }}
+    timeout-minutes: ${{ inputs.extended && 230 || inputs.endurance && 110 || 30 }}
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.extended && 1 || 5 }}
       matrix:
-        api-level: ${{ fromJSON(github.event_name != 'pull_request' && '[26,29,31,34,36]' || '[34,36]') }}
+        segment: ${{ fromJSON(inputs.extended && '[1,2]' || '[1]') }}
+        api-level: ${{ fromJSON(inputs.extended && '[34]' || github.event_name != 'pull_request' && '[26,29,31,34,36]' || '[34,36]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,7 +70,8 @@ jobs:
           tesseract --version
       - name: Run Android emulator UI smoke
         env:
-          ENDURANCE: ${{ inputs.endurance && matrix.api-level == 34 }}
+          ENDURANCE: ${{ (inputs.extended || inputs.endurance) && matrix.api-level == 34 }}
+          SOAK_HOURS: ${{ inputs.extended && 3 || 1 }}
           EXPECTED_API: ${{ matrix.api-level }}
           ANDROID_SERIAL: emulator-5554
         uses: reactivecircus/android-emulator-runner@v2
@@ -95,10 +102,10 @@ jobs:
           if-no-files-found: error
 
       - name: Upload endurance samples
-        if: always() && inputs.endurance && matrix.api-level == 34
+        if: always() && (inputs.extended || inputs.endurance) && matrix.api-level == 34
         uses: actions/upload-artifact@v4
         with:
-          name: endurance
+          name: endurance-${{ matrix.segment }}
           path: .tmp/endurance.jsonl
           include-hidden-files: true
           if-no-files-found: error

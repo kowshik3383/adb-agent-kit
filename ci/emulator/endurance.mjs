@@ -11,6 +11,8 @@ assert.equal(process.env.GITHUB_ACTIONS, 'true');
 const shell = (...args) => execFileSync('adb', ['-s', serial, 'shell', ...args], { timeout: 20000, encoding: 'utf8' }).trim();
 assert.equal(shell('getprop', 'ro.kernel.qemu'), '1');
 const profile = process.argv[2] === '--profile';
+const hours = Number(process.env.SOAK_HOURS || 1);
+assert.ok([1, 3].includes(hours));
 const windows = profile ? [40, 10] : [undefined, 40];
 const report = data => profile ? console.log('PROFILE_RESULT ' + JSON.stringify(data)) : appendFileSync('.tmp/endurance.jsonl', JSON.stringify(data) + '\n');
 const pkg = 'io.adbk.smoke';
@@ -24,7 +26,7 @@ const launch = async () => {
 };
 try {
   await launch();
-  for (let i = 0; profile ? i < 200 : (i < 1000 || performance.now() - start < 3600000); i++) {
+  for (let i = 0; profile ? i < 200 : (i < 1000 || performance.now() - start < hours * 3600000); i++) {
     if (i === 250 || i === 750) {
       const t = performance.now();
       if (i === 250) {
@@ -53,6 +55,14 @@ try {
     if (!profile) await sleep(2500);
   }
   samples.forEach((rows, group) => report({ group, stableMs: windows[group] ?? 180, count: rows.length, elapsed: performance.now() - start, p95: percentile(rows, 95) }));
+  if (!profile && process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+      '### API 34 endurance', '',
+      'Verified ' + samples.flat().length + ' transitions in ' + Math.round((performance.now() - start) / 1000) + ' seconds.',
+      ...samples.map((rows, group) => '- ' + (windows[group] ?? 180) + ' ms quiet interval, p95 ' + percentile(rows, 95).toFixed(1) + ' ms'),
+      '',
+    ].join('\n'));
+  }
   if (profile) {
     const p95 = samples.map(rows => percentile(rows, 95));
     if (p95[1] >= 150 || p95[1] > p95[0]) {
