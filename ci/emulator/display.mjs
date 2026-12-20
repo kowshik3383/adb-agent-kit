@@ -18,7 +18,7 @@ for (const [size, dpi, rotation, night] of [['720x1280', 280, 0, 'no'], ['1080x2
   shell('cmd', 'uimode', 'night', night);
   assert.ok(shell('wm', 'density').endsWith(String(dpi)));
   assert.equal(shell('cmd', 'uimode', 'night'), 'Night mode: ' + night);
-  shell('am', 'start', '-W', '-n', pkg + '/.MainActivity');
+  shell('am', 'start', '-W', '-n', pkg + '/.MainActivity', '--ez', 'landscape', String(Boolean(rotation)));
   const d = await Device.connect({ serial, backend: 'server' });
   try {
     await d.waitFor({ text: 'Fixture ready' }, { timeout: 12000 });
