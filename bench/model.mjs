@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Device } from '../src/index.js';
-import { tasks, score } from './agent-tasks.mjs';
+import { tasks } from './agent-tasks.mjs';
 
 const serial = process.env.ANDROID_SERIAL;
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(serial, 'emulator-5554');
 const d = await Device.connect({ serial, backend: 'server' });
 const pkg = 'io.adbk.smoke';
-const model = 'qwen2.5:1.5b';
+const model = 'qwen2.5:0.5b';
 const url = 'http://127.0.0.1:11434/api/';
 const rows = [];
 const wait = text => d.waitFor({ text }, { timeout: 12000 });
@@ -54,8 +54,8 @@ async function trial(task, mode) {
   assert.equal(snap.app, pkg);
   const prompt = 'Plan Android actions for the goal. Output steps in order. Each step executes once. Repeat increment or down as needed. type focuses the input field and inserts value. For all other actions value is empty. Available actions: ' +
     [...Object.keys(actions), 'type'].join(', ') + '\nGoal: ' + task.prompt + '\nScreen: ' + (mode === 'xml' ? d._parsed.xml : snap.text);
-  const res = await fetch(url + 'generate', { method: 'POST', signal: AbortSignal.timeout(90000),
-    body: JSON.stringify({ model, prompt, stream: false, format: schema, options: { temperature: 0, seed: 42, num_ctx: 8192, num_predict: 512 } }) });
+  const res = await fetch(url + 'generate', { method: 'POST', signal: AbortSignal.timeout(240000),
+    body: JSON.stringify({ model, prompt, stream: false, format: schema, options: { temperature: 0, seed: 42, num_ctx: 8192, num_predict: 384, num_thread: 3 } }) });
   assert.ok(res.ok, 'Model HTTP ' + res.status);
   const out = await res.json();
   const row = { id: task.id, mode, inputTokens: out.prompt_eval_count, outputTokens: out.eval_count, retries: 0, executed: [] };
@@ -89,8 +89,10 @@ async function trial(task, mode) {
 try {
   assert.equal((await d.runOk('getprop ro.kernel.qemu')).stdout.trim(), '1');
   console.log('MODEL', (await (await fetch(url + 'tags')).json()).models.map(m => [m.name, m.digest]));
-  for (const task of tasks) {
+  const shard = Number(process.env.MODEL_SHARD);
+  assert.ok(Number.isInteger(shard) && shard >= 0 && shard < 6);
+  for (const task of tasks.filter(t => Math.floor(t.id / 5) === shard)) {
     for (const mode of task.id % 2 ? ['xml', 'compact'] : ['compact', 'xml']) await trial(task, mode);
   }
-  console.log('SCORE ' + JSON.stringify(score(rows)));
+  assert.equal(rows.length, 10);
 } finally { await d.close(); }

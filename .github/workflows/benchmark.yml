@@ -33,8 +33,13 @@ permissions:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.agent && '[0,1,2,3,4,5]' || '[0]') }}
     timeout-minutes: 240
     env:
+      MODEL_SHARD: ${{ matrix.shard }}
       VERIFIED_JOURNEY: ${{ inputs.optimized || false }}
       MATCHED_SIZE: ${{ inputs.size || '5' }}
       ITERATIONS: ${{ inputs.iterations || '2' }}
@@ -77,7 +82,7 @@ jobs:
         run: |
           docker run -d --name local-model -p 127.0.0.1:11434:11434 ollama/ollama@sha256:50ab2378567a62b811a2967759dd91f254864c3495cbe50576bd8a85bc6edd56
           curl -fsS --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:11434/api/version
-          docker exec local-model ollama pull qwen2.5:1.5b
+          docker exec local-model ollama pull qwen2.5:0.5b
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -88,6 +93,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fixture-raw
+          name: ${{ inputs.agent && format('model-{0}', matrix.shard) || 'fixture-raw' }}
           path: .tmp/results/
           if-no-files-found: warn
