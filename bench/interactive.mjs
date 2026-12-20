@@ -20,13 +20,38 @@ export function menu(snap, goal) {
   return options;
 }
 
-export async function interact({ goal, observe, choose, execute, clock = Date.now }) {
+// Assisted mode has an explicit caller-provided postcondition. Only the
+// controller can inspect it. The model never receives the scoring labels.
+export function guardedChoices(options, goal, executed) {
+  const used = name => executed.some(step => step.action === name);
+  return options.filter(name => {
+    if (name === 'done') return false;
+    if (used(name) && !['increment', 'down', 'up'].includes(name)) return false;
+    switch (name) {
+      case 'down': case 'up': return /row|scroll/i.test(goal);
+      case 'camera': return /camera/i.test(goal);
+      case 'confirm': return /confirm/i.test(goal);
+      case 'left': case 'delete': return /delete|remove/i.test(goal);
+      case 'signIn': return /sign/i.test(goal);
+      case 'type': return /type|enter |sign(?:ing)? in as/i.test(goal);
+      case 'reset': case 'increment': return /counter/i.test(goal);
+      case 'choiceOne': case 'choiceTwo': return /choice/i.test(goal);
+      case 'openPage': return /page/i.test(goal);
+      default: return true;
+    }
+  });
+}
+
+export async function interact({ goal, observe, choose, execute, clock = Date.now, reached }) {
   const start = clock();
   const row = { inputTokens: 0, outputTokens: 0, retries: 0, executed: [], turns: [] };
   let blocked = '';
   for (let i = 0; i < 30; i++) {
     const snap = await observe();
-    const options = menu(snap, goal).filter(a => a !== blocked);
+    if (reached?.(snap)) break;
+    let options = menu(snap, goal).filter(a => a !== blocked);
+    if (reached) options = guardedChoices(options, goal, row.executed);
+    if (!options.length) { row.error = 'no safe action'; break; }
     const remaining = 120000 - (clock() - start);
     if (remaining < 2000) { row.error = 'deadline'; break; }
     const out = await choose({ goal, screen: snap.text, history: row.turns, options, remaining });
@@ -54,6 +79,7 @@ export async function interact({ goal, observe, choose, execute, clock = Date.no
     try { await execute(action); } catch (e) { row.error = e.name; break; }
     row.executed.push(action);
     const after = await observe();
+    if (reached?.(after)) break;
     const unchanged = after.hash === fresh.hash && !['left', 'delete'].includes(step.action);
     blocked = unchanged ? step.action : '';
     row.turns.push({ ...action, ...(unchanged && { feedback: 'no visible change, choose another action' }) });

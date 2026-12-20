@@ -12,6 +12,7 @@ assert.equal(serial, 'emulator-5554');
 let d;
 const pkg = 'io.adbk.smoke';
 const interactive = process.env.INTERACTIVE === 'true';
+const assisted = process.env.ASSISTED === 'true';
 const model = interactive ? 'qwen2.5:3b' : 'qwen2.5:0.5b';
 const url = 'http://127.0.0.1:11434/api/';
 const rows = [];
@@ -67,6 +68,7 @@ async function trial(task, mode) {
   }
   if (interactive) {
     const row = await interact({
+      reached: assisted ? snap => snap.app === pkg && task.expected.every(label => snap.items.some(n => n.text === label)) : undefined,
       goal: task.prompt, observe: () => d.snapshot(),
       choose: async ({ goal, screen, history, options, remaining }) => {
         const prompt = [
@@ -76,11 +78,16 @@ async function trial(task, mode) {
           'Goal: ' + goal, 'Previous actions: ' + JSON.stringify(history), 'Current screen: ' + screen,
           'Choices: ' + options.join(', '),
         ].join('\n');
+        const instruction = assisted ? 'Choose one listed action. Use type before signIn when a name is specified. For type use the entire requested literal. For higher row numbers use down. For smaller numbers use up.\n' + prompt.slice(prompt.indexOf('Goal: ')) : prompt;
         const format = { type: 'object', required: ['action','value'], properties: {
           action: { type: 'string', enum: options }, value: { type: 'string' },
         } };
+        if (assisted) {
+          const literal = goal.match(/(?:type|enter|sign(?:ing)? in as) ([a-zA-Z0-9東京]+)/i)?.[1];
+          format.properties.value.enum = literal ? ['', literal] : [''];
+        }
         const res = await fetch(url + 'generate', { method: 'POST', signal: AbortSignal.timeout(remaining + 60000),
-          body: JSON.stringify({ model, prompt, stream: false, format,
+          body: JSON.stringify({ model, prompt: instruction, stream: false, format,
             options: { temperature: 0, seed: 42, num_ctx: 4096, num_predict: 64, num_thread: 3 } }) });
         assert.ok(res.ok);
         return res.json();
@@ -91,7 +98,7 @@ async function trial(task, mode) {
         await sleep(650);
       },
     });
-    Object.assign(row, { id: task.id, mode: 'interactive' });
+    Object.assign(row, { id: task.id, mode: assisted ? 'assisted' : 'interactive' });
     rows.push(row);
     appendFileSync('.tmp/results/trials.jsonl', JSON.stringify(row) + '\n');
     console.log('TRIAL ' + JSON.stringify(row));
