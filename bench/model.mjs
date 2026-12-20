@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Device } from '../src/index.js';
+import { interact } from './interactive.mjs';
 import { tasks } from './agent-tasks.mjs';
 
 const serial = process.env.ANDROID_SERIAL;
@@ -10,7 +11,8 @@ assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(serial, 'emulator-5554');
 let d;
 const pkg = 'io.adbk.smoke';
-const model = 'qwen2.5:0.5b';
+const interactive = process.env.INTERACTIVE === 'true';
+const model = interactive ? 'qwen2.5:3b' : 'qwen2.5:0.5b';
 const url = 'http://127.0.0.1:11434/api/';
 const rows = [];
 const wait = text => d.waitFor({ text }, { timeout: 12000 });
@@ -63,6 +65,38 @@ async function trial(task, mode) {
       console.warn('Reset failed before inference', task.id, mode, attempt, error.name);
     }
   }
+  if (interactive) {
+    const row = await interact({
+      goal: task.prompt, observe: () => d.snapshot(),
+      choose: async ({ goal, screen, history, options, remaining }) => {
+        const prompt = [
+          'Android control. Choose exactly one NEXT action. If the goal has been achieved, choose done now. Never repeat completed steps.',
+          'type enters the specified text. Use the exact input from the goal. For other actions use empty value.',
+          'Sign in requires typing 東京 first unless testing invalid or empty login. down reveals higher row numbers. reset holds Increment.',
+          'Goal: ' + goal, 'Previous actions: ' + JSON.stringify(history), 'Current screen: ' + screen,
+          'Choices: ' + options.join(', '),
+        ].join('\n');
+        const format = { type: 'object', required: ['action','value'], properties: {
+          action: { type: 'string', enum: options }, value: { type: 'string' },
+        } };
+        const res = await fetch(url + 'generate', { method: 'POST', signal: AbortSignal.timeout(remaining + 60000),
+          body: JSON.stringify({ model, prompt, stream: false, format,
+            options: { temperature: 0, seed: 42, num_ctx: 4096, num_predict: 64, num_thread: 3 } }) });
+        assert.ok(res.ok);
+        return res.json();
+      },
+      execute: async ({ action, value }) => {
+        if (action === 'type') await d.type(value, { into: { desc: task.start === 'main' ? 'Fixture input' : 'Demo name' } });
+        else await actions[action]();
+        await sleep(650);
+      },
+    });
+    Object.assign(row, { id: task.id, mode: 'interactive' });
+    rows.push(row);
+    appendFileSync('.tmp/results/trials.jsonl', JSON.stringify(row) + '\n');
+    console.log('TRIAL ' + JSON.stringify(row));
+    return;
+  }
   const t = performance.now();
   const snap = await d.snapshot();
   assert.equal(snap.app, pkg);
@@ -105,7 +139,8 @@ try {
   const shard = Number(process.env.MODEL_SHARD);
   assert.ok(Number.isInteger(shard) && shard >= 0 && shard < 6);
   for (const task of tasks.filter(t => Math.floor(t.id / 5) === shard)) {
-    for (const mode of task.id % 2 ? ['xml', 'compact'] : ['compact', 'xml']) await trial(task, mode);
+    if (interactive) await trial(task, "interactive");
+    else for (const mode of task.id % 2 ? ['xml', 'compact'] : ['compact', 'xml']) await trial(task, mode);
   }
-  assert.equal(rows.length, 10);
+  assert.equal(rows.length, interactive ? 5 : 10);
 } finally { await d?.close(); }
