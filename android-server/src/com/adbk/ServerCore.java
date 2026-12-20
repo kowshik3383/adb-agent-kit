@@ -92,7 +92,7 @@ public final class ServerCore {
           snapshotResponse(arg);
         } else if (cmd.equals("tap")) {
           int[] p = ints(arg, 2);
-          tap(p[0], p[1], 50);
+          tap(p[0], p[1], 20);
           respond("ok");
         } else if (cmd.equals("dtap")) {
           int[] p = ints(arg, 2);
