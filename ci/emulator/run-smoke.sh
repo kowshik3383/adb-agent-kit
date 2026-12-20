@@ -27,5 +27,7 @@ node ci/emulator/instrumentation.mjs
 adb -s "$ANDROID_SERIAL" uninstall io.adbk.instrumentation
 test "$(adb forward --list)" = "$before"
 if [[ ${EXPECTED_API:-} == 34 ]]; then bash ci/emulator/peer.sh; fi
+if [[ ${EXPECTED_API:-} == 34 ]]; then timeout 150s node ci/emulator/recovery.mjs; fi
 if [[ ${ENDURANCE:-} == true ]]; then node ci/emulator/endurance.mjs; fi
 if [[ $EXPECTED_API == 34 ]]; then node ci/emulator/display.mjs; fi
+test "$(adb forward --list)" = "$before"
