@@ -2,6 +2,10 @@ name: fixture benchmark
 on:
   workflow_dispatch:
     inputs:
+      agent:
+        type: boolean
+        description: Run local model on 30 paired tasks instead of driver timing
+        default: false
       size:
         description: Matched single-flow journey length
         type: choice
@@ -52,24 +56,30 @@ jobs:
           bash ci/emulator/install-sdk.sh "platforms;android-34" "build-tools;34.0.0" emulator
           bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
       - name: Provision Appium
-        if: contains(env.TOOLS, 'appium')
+        if: inputs.agent != true && contains(env.TOOLS, 'appium')
         run: |
           npm install -g appium@2.19.0
           appium driver install uiautomator2@4.2.9
       - name: Provision Maestro
-        if: contains(env.TOOLS, 'maestro')
+        if: inputs.agent != true && contains(env.TOOLS, 'maestro')
         run: |
           curl -fsSL https://github.com/mobile-dev-inc/maestro/releases/download/cli-1.40.3/maestro.zip -o /tmp/maestro.zip
           echo "80b753d4c725967b32b1be0dd8961c93d3b1422f66eb795e1fdcdbe677b0a2d5  /tmp/maestro.zip" | sha256sum -c
           unzip -q /tmp/maestro.zip -d /tmp
           echo /tmp/maestro/bin >> "$GITHUB_PATH"
+      - name: Start isolated CPU model
+        if: inputs.agent
+        run: |
+          docker run -d --name local-model -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:11434/api/version
+          docker exec local-model ollama pull qwen2.5:1.5b
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: default
           arch: x86_64
           profile: pixel_6
-          script: bash bench/run-fixture.sh
+          script: ${{ inputs.agent && 'bash bench/run-model.sh' || 'bash bench/run-fixture.sh' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
