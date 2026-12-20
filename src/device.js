@@ -95,7 +95,7 @@ export class Device {
   async _dropServer(err) {
     if (err) {
       this._serverError = err;
-      this.metrics.record('server.fallback', 0, { reason: String(err.message || err).slice(0, 200) });
+      this.metrics.record('server.fallback', 0, { reason: 'server unavailable' });
     }
     const s = this.server;
     this.server = null;
@@ -144,7 +144,7 @@ export class Device {
       await s.close().catch(() => {});
       this._serverError = e; this.server = null;
       this._serverNextRetryAt = Date.now() + this._serverRetryCooldownMs;
-      this.metrics.record('server.error', Date.now() - t0, { message: String(e.message || e).slice(0, 200) });
+      this.metrics.record('server.error', Date.now() - t0, { message: 'server startup failed' });
       if (this._backendPref !== 'auto' || e.code === 'SERVER_BUSY') {
         if (e.code === 'SERVER_BUSY') this._serverTried = false;
         throw e;
@@ -173,7 +173,8 @@ export class Device {
   }
 
   _timing(cmd, t0) {
-    const safeCmd = cmd.startsWith('input text ') ? 'input text [REDACTED]' : cmd;
+    const safeCmd = cmd.startsWith('input text ') ? 'input text [REDACTED]'
+      : cmd.startsWith('am start -a android.intent.action.VIEW -d ') ? 'open_url [REDACTED]' : cmd;
     this.timings.push({ cmd: safeCmd.slice(0, 60), ms: Date.now() - t0 });
     if (this.timings.length > 200) this.timings.shift();
   }
@@ -457,7 +458,7 @@ export class Device {
 
   async openUrl(url) {
     if (typeof url !== 'string' || !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url) || /[\r\n\0]/.test(url)) {
-      throw new TypeError(`invalid URL: ${JSON.stringify(url)}`);
+      throw new TypeError('invalid URL');
     }
     await this.runOk(`am start -a android.intent.action.VIEW -d ${q(url)}`, 'open_url');
     return { opened: url };

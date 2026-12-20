@@ -53,3 +53,26 @@ test('missing input variables fail before any earlier mutation', async () => {
   await assert.rejects(replaySteps({ key: async () => { calls++; } }, { steps }), /missing replay variable/);
   assert.equal(calls, 0);
 });
+
+test('trace uses a private regular file and skips shared destinations', { skip: process.platform === 'win32' }, async t => {
+  const { Metrics } = await import('../src/metrics.js');
+  const trace = destination(t);
+  const metrics = new Metrics({ trace });
+  metrics.record('first', 1);
+  metrics.record('next', 2);
+  assert.equal(fs.statSync(trace).mode & 0o777, 0o600);
+  const original = fs.readFileSync(trace, 'utf8');
+  assert.deepEqual(original.trim().split('\n').map(s => JSON.parse(s).op), ['first', 'next']);
+  fs.symlinkSync(trace, trace + '-link');
+  new Metrics({ trace: trace + '-link' }).record('blocked', 3);
+  fs.chmodSync(trace, 0o644);
+  metrics.record('blocked', 4);
+  assert.equal(fs.readFileSync(trace, 'utf8'), original);
+});
+
+test('URL timing and validation errors omit sensitive URLs', async () => {
+  const d = new Device({ persistent: false });
+  d._timing("am start -a android.intent.action.VIEW -d 'https://example.org/?secret'", Date.now());
+  assert.equal(d.timings[0].cmd, 'open_url [REDACTED]');
+  await assert.rejects(d.openUrl('bad secret'), { message: 'invalid URL' });
+});

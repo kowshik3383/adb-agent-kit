@@ -22,6 +22,19 @@ export function summarize(samples) {
   return out;
 }
 
+// Trace paths come from the host. Refuse links, non-files and shared files.
+function appendTrace(path, event) {
+  const { O_APPEND, O_CREAT, O_WRONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  const prior = fs.lstatSync(path, { throwIfNoEntry: false });
+  if (prior && !prior.isFile()) return;
+  const fd = fs.openSync(path, O_APPEND | O_CREAT | O_WRONLY | O_NOFOLLOW | O_NONBLOCK, 0o600);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || (process.platform !== 'win32' && (stat.mode & 0o077))) return;
+    fs.writeFileSync(fd, JSON.stringify(event) + '\n');
+  } finally { fs.closeSync(fd); }
+}
+
 export class Metrics {
   constructor({ trace = process.env.ADBK_TRACE } = {}) {
     this.samples = {}; this.events = []; this.trace = trace || null;
@@ -31,7 +44,7 @@ export class Metrics {
     const event = { at: Date.now(), op, ms: Math.round(ms * 10) / 10, ...meta };
     this.events.push(event);
     if (this.events.length > 5000) this.events.shift();
-    if (this.trace) { try { fs.appendFileSync(this.trace, JSON.stringify(event) + '\n'); } catch { /* best effort */ } }
+    if (this.trace) { try { appendTrace(this.trace, event); } catch { /* best effort */ } }
     return event;
   }
   summary() { return summarize(this.samples); }
