@@ -51,7 +51,7 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Build fixture APK
         run: |
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
+          bash ci/emulator/install-sdk.sh "platforms;android-34" "build-tools;34.0.0" emulator
           bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
           bash android-server/instrumentation/build.sh .tmp/instrumentation.apk
       - name: Provision optional English OCR for the Canvas fixture
