@@ -30,6 +30,8 @@ to finish booting. Replace the serial if yours differs.
 
 [Read the Android agent case study](docs/android-agent-case-study.md) · [Watch the 30-second emulator walkthrough](docs/android-demo.mp4) (edited captures)
 
+[Compare model-controlled and assisted runs on 30 Android tasks](bench/INTERACTIVE.md)
+
 ## Recorded MCP demo
 
 > A recorded USB phone session shows the MCP client inspecting a screen, acting and checking the result.
