@@ -360,11 +360,16 @@ export class Device {
   // ---- act ----
   async tap(sel, o = {}) {
     validateDestination(o.until);
+    if (o.fastTap === true) {
+      if (o.settle === false || o.until == null) throw new TypeError('fastTap requires settling with a destination');
+      if (findNode((await this.snapshot()).items, o.until)) throw new Error('fastTap destination is already visible');
+      o = { ...o, stableMs: o.stableMs ?? 10 };
+    }
     nonnegative(o.stableMs ?? 180, 'stableMs');
     nonnegative(o.settleTimeout ?? 2000, 'settleTimeout');
     const n = await this._resolve(sel, o);
     await this._ensureServer();
-    if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy));
+    if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy, o.fastTap === true));
     else await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');
     const snap = o.settle === false ? null : await this.waitIdle({ until: o.until, minDelay: this.server?.settleXml && o.until != null && o.stableMs != null ? 0 : 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
     return { tapped: n.ref != null ? describe(n) : n.desc, settled: snap ? snap.settled : undefined, via: this.server ? 'server' : 'shell' };

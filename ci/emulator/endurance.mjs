@@ -13,11 +13,11 @@ assert.equal(shell('getprop', 'ro.kernel.qemu'), '1');
 const profile = process.argv[2] === '--profile';
 const hours = Number(process.env.SOAK_HOURS || 1);
 assert.ok([1, 3].includes(hours));
-const windows = profile ? [40, 10] : [undefined, 40];
+const windows = profile ? [40, 10, 10] : [undefined, 40];
 const report = data => profile ? console.log('PROFILE_RESULT ' + JSON.stringify(data)) : appendFileSync('.tmp/endurance.jsonl', JSON.stringify(data) + '\n');
 const pkg = 'io.adbk.smoke';
 const device = await Device.connect({ serial, backend: 'server' });
-const samples = [[], []];
+const samples = windows.map(() => []);
 const start = performance.now();
 const launch = async () => {
   shell('am', 'force-stop', pkg);
@@ -26,8 +26,8 @@ const launch = async () => {
 };
 try {
   await launch();
-  for (let i = 0; profile ? i < 200 : (i < 1000 || performance.now() - start < hours * 3600000); i++) {
-    if (i === 250 || i === 750) {
+  for (let i = 0; profile ? i < 300 : (i < 1000 || performance.now() - start < hours * 3600000); i++) {
+    if (!profile && (i === 250 || i === 750)) {
       const t = performance.now();
       if (i === 250) {
         const old = device.server;
@@ -40,10 +40,10 @@ try {
       report({ recovery: i === 250 ? 'socket' : 'app restart', ms: performance.now() - t });
     }
     const button = await device.waitFor({ text: 'CONFIRM FIXTURE' });
-    const group = Math.floor(i / 2) % 2;
+    const group = Math.floor(i / 2) % windows.length;
     const until = { text: i % 2 ? 'Fixture ready' : 'Fixture confirmed' };
     const t = performance.now();
-    const result = await device.tap({ x: button.cx, y: button.cy }, { until, stableMs: windows[group], settleTimeout: 5000 });
+    const result = await device.tap({ x: button.cx, y: button.cy }, { until, fastTap: group === 2, stableMs: windows[group], settleTimeout: 5000 });
     assert.ok(result.settled);
     assert.equal(device._last.via, 'server');
     assert.equal(device.server.waiters.length, 0);
@@ -65,8 +65,8 @@ try {
   }
   if (profile) {
     const p95 = samples.map(rows => percentile(rows, 95));
-    if (p95[1] >= 150 || p95[1] > p95[0]) {
-      console.warn('::warning::Check destination latency. p95 (40 ms, 10 ms) = ' + p95.join(', '));
+    if (p95[2] >= 150 || p95[2] > p95[1]) {
+      console.warn('::warning::Check destination latency. p95 (40 ms, 10 ms, fastTap) = ' + p95.join(', '));
     }
   }
 } finally {

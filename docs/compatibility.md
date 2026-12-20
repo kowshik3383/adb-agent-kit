@@ -62,3 +62,15 @@ and unlisted API levels are unverified by this matrix.
 - Accessibility snapshots cannot identify arbitrary canvas pixels. There
   is no Chromium DOM bridge, vision fallback, iOS driver or alternative
   APK server. Use a disposable emulator for the fixture benchmarks.
+
+## Destination-verified taps on main
+
+For a test that transitions to a previously absent label, JavaScript callers
+can opt in with `await device.tap('Next', { fastTap: true, until: 'Result' })`.
+The client observes the screen first and refuses an already present destination.
+The updated server queues a 24 ms touch and the client then checks the requested
+destination with a 10 ms quiet window by default. Check the returned
+`settled` flag. Rendering may continue beyond that interval. Use the normal
+tap for animations, repeated labels and irreversible actions. Missing or
+ambiguous outcomes require a fresh observation before deciding what to do.
+Older servers use their normal touch duration. This option is absent in 0.3.0.
