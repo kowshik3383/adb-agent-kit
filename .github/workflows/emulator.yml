@@ -2,6 +2,11 @@ name: emulator
 
 on:
   workflow_dispatch:
+    inputs:
+      endurance:
+        type: boolean
+        default: false
+        description: Run an hour of API 34 fixture actions
   push:
     branches: [main]
     paths: [".github/workflows/emulator.yml", "ci/emulator/**", "src/**", "assets/**", "android-server/**"]
@@ -23,7 +28,7 @@ concurrency:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.endurance && 110 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +64,7 @@ jobs:
           tesseract --version
       - name: Run Android emulator UI smoke
         env:
+          ENDURANCE: ${{ inputs.endurance && matrix.api-level == 34 }}
           EXPECTED_API: ${{ matrix.api-level }}
           ANDROID_SERIAL: emulator-5554
         uses: reactivecircus/android-emulator-runner@v2
@@ -86,4 +92,13 @@ jobs:
           path: .tmp/demo-*.png
           include-hidden-files: true
           retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload endurance samples
+        if: always() && inputs.endurance && matrix.api-level == 34
+        uses: actions/upload-artifact@v4
+        with:
+          name: endurance
+          path: .tmp/endurance.jsonl
+          include-hidden-files: true
           if-no-files-found: error

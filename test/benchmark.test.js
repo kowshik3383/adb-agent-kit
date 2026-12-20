@@ -36,3 +36,15 @@ test('fixed token accounting includes the prompt and Unicode, excludes prior obs
   assert.equal(data.tokenizer, 'js-tiktoken@1.0.21/cl100k_base');
   assert.deepEqual(data.samples, [{ bytes: 13, tokens: 17 }, { bytes: 6, tokens: 18 }]);
 });
+
+test('matched journeys keep the same final state and use single-flow operations', async () => {
+  const { matched } = await import('../bench/journey.mjs');
+  for (const size of ['5', '10', '20']) {
+    const ops = matched(size);
+    assert.equal(ops.length, Number(size));
+    assert.equal(ops[0], 'launch');
+    assert.deepEqual(ops.slice(-4), ['tap', 'screenshot', 'scroll', 'input']);
+    assert.ok(ops.slice(1, -4).every(op => ['lookup', 'screenshot'].includes(op)));
+  }
+  assert.throws(() => matched('8'));
+});
