@@ -1,5 +1,7 @@
 # Android compatibility and troubleshooting
 
+
+The [post-OCR-fix run](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50647637593) passed all five APIs at c7924a0. Physical devices remain unverified. The table below preserves the original measurements.
 The [main matrix](https://github.com/kowshik3383/adb-agent-kit/actions/runs/49056645256)
 ran at `00659aad8fd364de6c8d561f0aab97a2147157f4` with Node 22 on Ubuntu,
 default x86_64 images, KVM and the Pixel 6 hardware profile. Each row links
