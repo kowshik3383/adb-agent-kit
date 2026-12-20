@@ -37,3 +37,31 @@ test('unknown outcomes stop the loop and unlisted actions never execute', async 
   assert.deepEqual(row.visible, []);
   assert.equal(row.error, 'Error');
 });
+
+test('explicit completion contract stops a model that would keep tapping', async () => {
+  let count = 0;
+  const row = await interact({
+    goal: 'Increment the counter to 2',
+    observe: async () => ({ ...screen, hash: String(count), items: [...screen.items, { text: 'Count ' + count }] }),
+    reached: snap => snap.items.some(n => n.text === 'Count 2'),
+    choose: async ({ options }) => {
+      assert.ok(options.includes('increment'));
+      return plan('increment');
+    },
+    execute: async () => { count++; },
+  });
+  assert.equal(count, 2);
+  assert.equal(row.executed.length, 2);
+  assert.equal(row.inputTokens, 20);
+});
+
+test('contract mode refuses unrelated action requests', async () => {
+  const row = await interact({
+    goal: 'Open the offline page',
+    observe: async () => screen,
+    reached: () => false,
+    choose: async () => plan('increment'),
+    execute: async () => assert.fail('unexpected dispatch'),
+  });
+  assert.equal(row.error, 'no safe action');
+});
