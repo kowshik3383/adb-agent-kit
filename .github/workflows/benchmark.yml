@@ -49,7 +49,7 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Build fixture
         run: |
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
+          bash ci/emulator/install-sdk.sh "platforms;android-34" "build-tools;34.0.0" emulator
           bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
       - name: Provision Appium
         if: contains(env.TOOLS, 'appium')
