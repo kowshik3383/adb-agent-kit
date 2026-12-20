@@ -44,8 +44,8 @@ not close its parent issue.
   a p95 below 150 ms. See [measurements](bench/investigation.md).
 - [Comparisons](https://github.com/kowshik3383/adb-agent-kit/issues/10)
   and [longer journeys](https://github.com/kowshik3383/adb-agent-kit/issues/22)
-  need larger matched samples, whole-tool resource accounting and a
-  comparable agent task before token comparisons.
+  now include [1,200 matched trials](bench/MATCHED.md) with child resource accounting.
+  Whole-system measurements and broader application coverage remain open.
 - [Agent work](https://github.com/kowshik3383/adb-agent-kit/issues/5)
   includes richer stale-reference detection, recording review and retry
   evidence. [Developer experience](https://github.com/kowshik3383/adb-agent-kit/issues/11)
@@ -53,8 +53,8 @@ not close its parent issue.
 - [Security](https://github.com/kowshik3383/adb-agent-kit/issues/12),
   [release checks](https://github.com/kowshik3383/adb-agent-kit/issues/13)
   and [documentation](https://github.com/kowshik3383/adb-agent-kit/issues/14)
-  still need privacy and shell audits, broader performance checks and
-  examples. CI stores Node 24 source coverage. See the
+  include a [scoped review](SECURITY.md) and clean package installation tests.
+  Further review is needed for external tools and OEM-specific permissions. CI stores Node 24 source coverage. See the
   [version policy](CHANGELOG.md).
 - [APK server](https://github.com/kowshik3383/adb-agent-kit/issues/21),
   [WebView or vision](https://github.com/kowshik3383/adb-agent-kit/issues/24)
