@@ -6,6 +6,10 @@ on:
         type: boolean
         description: Run local model on 30 paired tasks instead of driver timing
         default: false
+      optimized:
+        type: boolean
+        description: Kit only, use explicit fixture destinations
+        default: false
       size:
         description: Matched single-flow journey length
         type: choice
@@ -31,9 +35,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
+      VERIFIED_JOURNEY: ${{ inputs.optimized || false }}
       MATCHED_SIZE: ${{ inputs.size || '5' }}
       ITERATIONS: ${{ inputs.iterations || '2' }}
-      TOOLS: ${{ inputs.tools || 'adb kit appium maestro' }}
+      TOOLS: ${{ (inputs.optimized && 'kit') || inputs.tools || 'adb kit appium maestro' }}
       ANDROID_SERIAL: emulator-5554
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
@@ -70,8 +75,8 @@ jobs:
       - name: Start isolated CPU model
         if: inputs.agent
         run: |
-          docker run -d --name local-model -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
-          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:11434/api/version
+          docker run -d --name local-model -p 127.0.0.1:11434:11434 ollama/ollama@sha256:50ab2378567a62b811a2967759dd91f254864c3495cbe50576bd8a85bc6edd56
+          curl -fsS --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:11434/api/version
           docker exec local-model ollama pull qwen2.5:1.5b
       - uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -8,6 +8,8 @@ import { Device, parseHierarchy, percentile } from '../src/index.js';
 
 const [tool, count = '100'] = process.argv.slice(2);
 const iterations = Number(count);
+const optimized = process.env.VERIFIED_JOURNEY === 'true';
+if (optimized) assert.equal(tool, 'kit');
 const serial = process.env.ANDROID_SERIAL;
 assert.match(serial ?? '', /^emulator-\d+$/);
 assert.ok(Number.isInteger(iterations) && iterations > 0 && iterations <= 100, 'iterations must be an integer from 1 to 100');
@@ -19,7 +21,7 @@ const pkg = 'io.adbk.smoke';
 const ready = 'Fixture ready', done = 'Fixture confirmed', button = 'CONFIRM FIXTURE';
 const field = 'Fixture input', row = 'Fixture row 0';
 const env = {
-  protocol: process.env.MATCHED_SIZE ? "matched-flow" : "per-step", tool, serial, iterations, operations: journey.length, node: process.version, sha: String(run('git', 'rev-parse', 'HEAD')).trim(),
+  protocol: optimized ? 'verified-kit' : process.env.MATCHED_SIZE ? "matched-flow" : "per-step", tool, serial, iterations, operations: journey.length, node: process.version, sha: String(run('git', 'rev-parse', 'HEAD')).trim(),
   api: shell('getprop', 'ro.build.version.sdk'), android: shell('getprop', 'ro.build.version.release'),
   build: shell('getprop', 'ro.build.fingerprint'), size: shell('wm', 'size'), density: shell('wm', 'density'),
   adb: String(run('adb', 'version')).split('\n')[0],
@@ -70,8 +72,10 @@ let device, session = '';
 const kit = {
   launch: async () => {
     device ??= await Device.connect({ serial, backend: 'server' });
-    await device.launch(pkg);
-    await device.waitFor({ text: ready });
+    if (optimized) await device.runOk('am start -n io.adbk.smoke/.MainActivity');
+    else await device.launch(pkg);
+    await device.waitFor({ text: ready }, { interval: optimized ? 40 : 150 });
+    if (optimized) assert.equal(device._last.app, pkg);
   },
   hierarchy: async () => {
     const snap = await device.snapshot();
@@ -80,9 +84,17 @@ const kit = {
     observe(snap.text);
   },
   lookup: () => device.waitFor({ text: button }),
-  tap: () => device.tap({ text: button }, { until: { text: done }, settleTimeout: 15000 }),
+  tap: async () => {
+    const result = await device.tap({ text: button }, {
+      until: { text: done }, settleTimeout: 15000, stableMs: optimized ? 40 : undefined,
+    });
+    if (optimized) {
+      assert.ok(result.settled);
+      assert.ok(visible(done)(device._last.items));
+    }
+  },
   input: async () => {
-    await device.type('hello', { into: { desc: field } });
+    await device.type('hello', { into: { desc: field }, settle: !optimized });
     await device.waitFor({ text: 'hello' });
   },
   screenshot: () => device.screenshot(),
