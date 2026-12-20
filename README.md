@@ -4,8 +4,29 @@
 [![npm](https://img.shields.io/npm/v/adb-agent-kit)](https://www.npmjs.com/package/adb-agent-kit)
 [![Glama MCP](https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit/badges/score.svg)](https://glama.ai/mcp/servers/kowshik3383/adb-agent-kit)
 
-Control an Android test device over ADB from an **MCP client or Node.js script**.
-An MCP client can read a compact accessibility snapshot, choose an element and verify a screen change. Use the CLI or JavaScript API for scripted runs.
+Give an MCP agent a compact view of an Android screen, let it act on a
+visible label and verify that the destination appeared. Use the same
+automation engine from a Node.js script or the CLI.
+
+**Try a read-only first interaction** with a disposable emulator. Start
+the Android SDK emulator, run `adb devices` and confirm its serial. With
+Node.js installed, add the server to your MCP client.
+
+```bash
+claude mcp add android -- npx -y -p adb-agent-kit@0.3.0 adb-agent-mcp
+```
+
+Ask the client to do the following.
+
+> Call list_devices. Use snapshot on emulator-5554 only if that serial is
+> present. Tell me which controls are visible and stop before any action.
+
+This prompt requests a read-only interaction. The default server still
+allows actions. Use a trusted client and a device with no personal data.
+If the list is empty, check `adb start-server` and wait for the emulator
+to finish booting. Replace the serial if yours differs.
+
+[Other clients](#quick-start) · [JavaScript](#js-api) · [Tested Android versions](docs/compatibility.md) · [Security](SECURITY.md)
 
 ## Recorded MCP demo
 
@@ -98,6 +119,22 @@ Example `act` call (testing a duplicate-submit bug):
 hierarchy retrieval, a delayed tap, Unicode input, scrolling, PNG capture,
 automatic fallback, explicit shell access and forward cleanup. Physical
 testing is tracked separately in [#1](https://github.com/kowshik3383/adb-agent-kit/issues/1).
+
+## Choosing an automation tool
+
+| Tool | Interaction model | Five-step warm median |
+|---|---|---:|
+| adb-agent-kit | Compact observations and actions over MCP or Node | 4.56 s |
+| Appium | WebDriver sessions and element commands | 5.34 s |
+| Raw ADB | Shell input and hierarchy dumps | 16.98 s |
+| Maestro | One YAML flow per invocation | 20.82 s |
+
+These are [scripted Android 14 fixture journeys](bench/MATCHED.md) with
+99 warm samples per tool. They exclude model inference. In a separate
+[one-shot model pilot](docs/evaluation.md), compact observations used 9,072
+input tokens across 30 tasks versus 71,662 with XML. Each format achieved
+only three final-state matches. We have no comparable model token totals
+for the other tools.
 
 ## Measurements
 
