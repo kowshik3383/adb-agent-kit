@@ -84,10 +84,21 @@ jobs:
           path: .tmp/emulator-failure.png
           if-no-files-found: ignore
 
+      - name: Save fixture display examples
+        if: success() && matrix.api-level == 34
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixture-display
+          path: .tmp/demo-*.png
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Upload endurance samples
         if: always() && inputs.endurance && matrix.api-level == 34
         uses: actions/upload-artifact@v4
         with:
           name: endurance
           path: .tmp/endurance.jsonl
+          include-hidden-files: true
           if-no-files-found: error
