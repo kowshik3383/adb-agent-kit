@@ -8,7 +8,7 @@ const BTN = { text: 'Log 2 activities', id: 'com.demo:id/log_btn', cls: 'android
 
 test('MCP server: initialize, list tools, act, snapshot, error evidence', { timeout: 30000 }, async t => {
   const m = await startMockAdb({ handler: (c) => (c.startsWith('uiautomator dump') ? tree([BTN]) : '') });
-  const p = spawn('node', ['bin/adb-agent-mcp.js'], { env: { ...process.env, ANDROID_ADB_SERVER_PORT: String(m.port) }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const p = spawn('node', ['bin/adb-agent-mcp.js'], { env: { ...process.env, ADBK_DISABLE_FILE_PATHS: '1', ANDROID_ADB_SERVER_PORT: String(m.port) }, stdio: ['pipe', 'pipe', 'inherit'] });
   const exited = new Promise(resolve => p.once('exit', resolve));
   t.after(async () => {
     if (p.exitCode === null && p.signalCode === null) p.kill();
@@ -34,6 +34,18 @@ test('MCP server: initialize, list tools, act, snapshot, error evidence', { time
   assert.equal(invalid.result.isError, true);
   assert.doesNotMatch(invalid.result.content[0].text, /do not echo/);
   assert.deepEqual(m.log, []);
+
+  const path = 'private.png';
+  const steps = [{ action: 'screenshot', path }];
+  for (const [name, args] of [
+    ['screenshot', { path }], ['act', { steps }], ['record', { path, steps }],
+    ['replay', { path }], ['replay', { recording: { steps } }],
+  ]) {
+    const denied = await rpc('tools/call', { name, arguments: args });
+    assert.equal(denied.result.isError, true);
+    assert.match(denied.result.content[0].text, /File paths disabled by host/);
+    assert.deepEqual(m.log, []);
+  }
 
   const snap = (await rpc('tools/call', { name: 'snapshot', arguments: {} })).result;
   assert.match(snap.content[0].text, /button "Log 2 activities" #log_btn \{tap\} @540,1800/);

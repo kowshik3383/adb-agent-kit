@@ -302,3 +302,11 @@ it with a newly signed one. After closing the client, remove the APK with
 Read `deviceInfo().serverHint` after errors. A denied input must be checked
 on the screen before deciding whether to retry. Device policy can block
 either backend. OEM compatibility remains unverified.
+
+### Running MCP on a shared host
+
+Set `ADBK_DISABLE_FILE_PATHS=1` in the MCP server environment to reject
+client-supplied recording and screenshot paths, including steps in batches
+and inline replays. Path access stays enabled by default for compatibility.
+Inline screenshots and snapshots still return device content. Use a dedicated
+emulator, a restricted OS account and a trusted client. See [security notes](SECURITY.md).

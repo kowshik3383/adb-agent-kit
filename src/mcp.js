@@ -199,6 +199,12 @@ export function createMcpServer({ input = process.stdin, output = process.stdout
   async function callTool(name, a = {}) {
     try {
       validateToolCall(name, a);
+      if (env.ADBK_DISABLE_FILE_PATHS === '1') {
+        const steps = name === 'replay' ? a.recording?.steps : a.steps;
+        if (a.path != null || (Array.isArray(steps) && steps.some(step => step?.path != null))) {
+          throw new Error('File paths disabled by host');
+        }
+      }
       if (name === 'snapshot' && a.ocr && env.ADBK_OCR !== '1') throw new Error('OCR disabled by host');
       if (name === 'list_devices') {
         const l = await listDevices(adbAddress(env));
