@@ -27,7 +27,7 @@ printf A
 read -r done
 `;
 
-export async function acquireDeviceLock(device) {
+async function claim(device) {
   const conn = await openTransport(device.addr, device.serial);
   try {
     const token = randomUUID();
@@ -52,5 +52,18 @@ export async function acquireDeviceLock(device) {
   } catch (error) {
     conn.close();
     throw error;
+  }
+}
+
+// After ADB reconnects, the old shell may still be processing EOF.
+// Retry only ownership acquisition, never server launch or UI commands.
+export async function acquireDeviceLock(device, attempt = claim) {
+  const delays = device._serverRestarts > 0 ? [50, 100, 200, 400] : [];
+  for (;;) {
+    try { return await attempt(device); }
+    catch (error) {
+      if (error.code !== 'SERVER_BUSY' || !delays.length) throw error;
+      await new Promise(resolve => setTimeout(resolve, delays.shift()));
+    }
   }
 }
