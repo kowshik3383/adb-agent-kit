@@ -59,3 +59,23 @@ test('MCP server: initialize, list tools, act, snapshot, error evidence', { time
   assert.equal((await rpc('nope')).error.code, -32601);
   p.stdin.end(); assert.equal(await exited, 0);
 });
+
+test('observation-only hosts hide and deny mutating tools before ADB access', async t => {
+  const m = await startMockAdb({ handler: () => '' });
+  t.after(() => m.close());
+  const p = spawn(process.execPath, ['bin/adb-agent-mcp.js'], {
+    env: { ...process.env, ANDROID_ADB_SERVER_PORT: String(m.port), ADBK_OBSERVE_ONLY: '1' },
+  });
+  const result = [];
+  const exit = new Promise(resolve => p.once('exit', resolve));
+  const lines = readline.createInterface({ input: p.stdout });
+  lines.on('line', line => result.push(JSON.parse(line)));
+  const blocked = ['act', 'controls', 'record', 'replay', 'screenshot'];
+  p.stdin.end([JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'tools/list' }), ...blocked.map((name, i) =>
+    JSON.stringify({ jsonrpc: '2.0', id: i+1, method: 'tools/call', params: { name, arguments: {} } }))].join('\n') + '\n');
+  assert.equal(await exit, 0);
+  assert.equal(result.length, 6);
+  assert.deepEqual(result.find(r => !r.id).result.tools.map(tool => tool.name).sort(), ['device_info', 'list_devices', 'snapshot']);
+  for (const msg of result.filter(r => r.id)) assert.match(msg.result.content[0].text, /Observation-only/);
+  assert.deepEqual(m.log, []);
+});

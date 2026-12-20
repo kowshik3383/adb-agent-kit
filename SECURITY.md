@@ -42,3 +42,9 @@ recording substitution and temporary output cleanup. Device.run accepts
 arbitrary shell syntax by design. Never pass model output to it directly.
 Use a dedicated test account and a disposable emulator. Screenshots, raw
 results and untyped flow reports may disclose labels or links.
+
+Set `ADBK_OBSERVE_ONLY=1` on the MCP host to expose only device listing,
+device information and snapshots. Calls to other tools are rejected before
+device access. Snapshot text may contain sensitive data. Backend setup can
+still deploy a server, and separately enabled OCR can capture screen pixels.
+This setting restricts the MCP tool surface only.
