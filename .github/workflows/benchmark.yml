@@ -1,98 +1,24 @@
 name: fixture benchmark
-on:
-  workflow_dispatch:
-    inputs:
-      agent:
-        type: boolean
-        description: Run local model on 30 paired tasks instead of driver timing
-        default: false
-      optimized:
-        type: boolean
-        description: Kit only, use explicit fixture destinations
-        default: false
-      size:
-        description: Matched single-flow journey length
-        type: choice
-        options: ['5', '10', '20']
-        default: '5'
-      iterations:
-        description: Journeys per tool (1-100)
-        default: '3'
-        required: true
-      tools:
-        description: Space-separated list of adb, kit, appium, maestro
-        default: 'adb kit appium maestro'
-        required: true
-  pull_request:
-    paths: ['bench/fixture.mjs', 'bench/journey.mjs', 'bench/resources.py', 'bench/tokens.mjs', 'bench/run-fixture.sh', '.github/workflows/benchmark.yml']
-  push:
-    branches: [main]
-    paths: ['bench/fixture.mjs', 'bench/journey.mjs', 'bench/resources.py', 'bench/tokens.mjs', 'bench/run-fixture.sh', '.github/workflows/benchmark.yml']
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  benchmark:
+  verify-registry:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(inputs.agent && '[0,1,2,3,4,5]' || '[0]') }}
-    timeout-minutes: 240
-    env:
-      MODEL_SHARD: ${{ matrix.shard }}
-      VERIFIED_JOURNEY: ${{ inputs.optimized || false }}
-      MATCHED_SIZE: ${{ inputs.size || '5' }}
-      ITERATIONS: ${{ inputs.iterations || '2' }}
-      TOOLS: ${{ (inputs.optimized && 'kit') || inputs.tools || 'adb kit appium maestro' }}
-      ANDROID_SERIAL: emulator-5554
-      MAESTRO_CLI_NO_ANALYTICS: '1'
-      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
-      - run: npm ci --ignore-scripts
-      - name: Enable KVM
+          node-version: 24
+      - name: Verify public manifest, provenance and fresh installation
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-        with:
-          log-accepted-android-sdk-licenses: false
-      - name: Build fixture
-        run: |
-          bash ci/emulator/install-sdk.sh "platforms;android-34" "build-tools;34.0.0" emulator
-          bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
-      - name: Provision Appium
-        if: inputs.agent != true && contains(env.TOOLS, 'appium')
-        run: |
-          npm install -g appium@2.19.0
-          appium driver install uiautomator2@4.2.9
-      - name: Provision Maestro
-        if: inputs.agent != true && contains(env.TOOLS, 'maestro')
-        run: |
-          curl -fsSL https://github.com/mobile-dev-inc/maestro/releases/download/cli-1.40.3/maestro.zip -o /tmp/maestro.zip
-          echo "80b753d4c725967b32b1be0dd8961c93d3b1422f66eb795e1fdcdbe677b0a2d5  /tmp/maestro.zip" | sha256sum -c
-          unzip -q /tmp/maestro.zip -d /tmp
-          echo /tmp/maestro/bin >> "$GITHUB_PATH"
-      - name: Start isolated CPU model
-        if: inputs.agent
-        run: |
-          docker run -d --name local-model -p 127.0.0.1:11434:11434 ollama/ollama@sha256:50ab2378567a62b811a2967759dd91f254864c3495cbe50576bd8a85bc6edd56
-          curl -fsS --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:11434/api/version
-          docker exec local-model ollama pull qwen2.5:0.5b
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: default
-          arch: x86_64
-          profile: pixel_6
-          script: ${{ inputs.agent && 'bash bench/run-model.sh' || 'bash bench/run-fixture.sh' }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ inputs.agent && format('model-{0}', matrix.shard) || 'fixture-raw' }}
-          path: .tmp/results/
-          if-no-files-found: warn
+          for i in 1 2 3 4 5; do
+            if npm view adb-agent-kit@0.3.0 version --prefer-online; then break; fi
+            sleep 20
+          done
+          npm view adb-agent-kit@0.3.0 dist.integrity dist.attestations gitHead
+          test "$(npm view adb-agent-kit dist-tags.latest --prefer-online)" = 0.3.0
+          npm install --ignore-scripts --no-audit adb-agent-kit@0.3.0
+          node --input-type=module -e "import { Device } from 'adb-agent-kit'; if (!Device.connect) process.exit(1)"
+          node_modules/.bin/adb-agent --help
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"release","version":"1"}}}' | node_modules/.bin/adb-agent-mcp | grep '"version":"0.3.0"'
