@@ -364,7 +364,7 @@ export class Device {
     nonnegative(o.settleTimeout ?? 2000, 'settleTimeout');
     const n = await this._resolve(sel, o);
     await this._ensureServer();
-    if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy));
+    if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy, o.verified === true && o.until != null && o.settle !== false));
     else await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');
     const snap = o.settle === false ? null : await this.waitIdle({ until: o.until, minDelay: this.server?.settleXml && o.until != null && o.stableMs != null ? 0 : 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
     return { tapped: n.ref != null ? describe(n) : n.desc, settled: snap ? snap.settled : undefined, via: this.server ? 'server' : 'shell' };

@@ -312,7 +312,7 @@ export class OnDeviceServer {
     this.tree = length <= 4194304 ? { revision, data, xml } : null;
     return xml;
   }
-  async tap(x, y) { await this.cmd(`tap ${Math.round(x)} ${Math.round(y)}`); }
+  async tap(x, y, verified = false) { await this.cmd(`tap ${Math.round(x)} ${Math.round(y)}` + (verified ? ' verified' : '')); }
   async doubleTap(x, y) { await this.cmd(`dtap ${Math.round(x)} ${Math.round(y)}`); }
   async longPress(x, y, ms = 700) { await this.cmd(`long ${Math.round(x)} ${Math.round(y)} ${Math.round(ms)}`); }
   async swipe(x1, y1, x2, y2, ms = 300) { await this.cmd(`swipe ${[x1, y1, x2, y2, ms].map((v) => Math.round(v)).join(' ')}`); }

@@ -41,7 +41,7 @@ try {
     const group = Math.floor(i / 2) % 2;
     const until = { text: i % 2 ? 'Fixture ready' : 'Fixture confirmed' };
     const t = performance.now();
-    const result = await device.tap({ x: button.cx, y: button.cy }, { until, stableMs: windows[group], settleTimeout: 5000 });
+    const result = await device.tap({ x: button.cx, y: button.cy }, { until, verified: profile && group === 1, stableMs: windows[group], settleTimeout: 5000 });
     assert.ok(result.settled);
     assert.equal(device._last.via, 'server');
     assert.equal(device.server.waiters.length, 0);

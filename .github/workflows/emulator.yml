@@ -54,6 +54,14 @@ jobs:
           bash ci/emulator/install-sdk.sh "platforms;android-34" "build-tools;34.0.0" emulator
           bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
           bash android-server/instrumentation/build.sh .tmp/instrumentation.apk
+      - name: Compile experimental server
+        run: API=android-34 BUILD_TOOLS=34.0.0 bash android-server/build.sh
+      - name: Save experimental server
+        if: matrix.api-level == 34
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-server
+          path: assets/adbk-server.jar
       - name: Provision optional English OCR for the Canvas fixture
         if: matrix.api-level == 34
         run: |
