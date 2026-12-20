@@ -26,3 +26,19 @@ substitution, typed-flow reporting and the npm runtime dependency tree.
 It did not certify the Android image, ADB daemon, external tools, arbitrary
 client policy or OEM permissions. Report suspected issues privately to the
 maintainer with synthetic reproduction data and affected versions.
+
+## 0.3.0 review
+
+Use a trusted directory for ADBK_TRACE. Create a fresh trace or use a
+single-link file with mode 0600 on Unix. Shared destinations are skipped
+without interrupting automation. Windows users should restrict the parent
+directory ACL. Trace files can grow until rotated by the host. The device
+timing list redacts built-in URL launches and text input. Raw shell commands
+and custom Metrics metadata still belong to the caller's trust boundary.
+
+The review checked package and permission validation, shell argument
+quoting for built-in actions, MCP path restrictions, private output handling,
+recording substitution and temporary output cleanup. Device.run accepts
+arbitrary shell syntax by design. Never pass model output to it directly.
+Use a dedicated test account and a disposable emulator. Screenshots, raw
+results and untyped flow reports may disclose labels or links.

@@ -12,22 +12,28 @@ const device = await Device.connect({ serial, backend: 'server' });
 const start = async (extra = '') => {
   const result = await device.runOk('am start -n io.adbk.smoke/.JourneyActivity' + extra);
   assert.doesNotMatch(result.stdout + result.stderr, /Error:|Exception/);
-  const deadline = Date.now() + 30000;
+  const deadline = Date.now() + 60000;
   let focus = '';
   do {
     focus = (await device.run('dumpsys window | grep mCurrentFocus')).stdout;
     if (focus.includes('io.adbk.smoke/') && focus.includes('JourneyActivity')) return;
     await new Promise(resolve => setTimeout(resolve, 150));
   } while (Date.now() < deadline);
+  console.log((await device.run('logcat -d -t 120 ActivityTaskManager:I ActivityManager:I AndroidRuntime:E "*:S"')).stdout);
   assert.fail('JourneyActivity never took window focus: ' + focus);
 };
 const wait = text => device.waitFor({ text }, { timeout: 10000 });
 try {
+  // Smoke ends with the input field focused. Finish its task and wait for
+  // the launcher before clearing app data and changing runtime permissions.
+  await device.runOk('am force-stop io.adbk.smoke');
+  await device.runOk('am start -W -a android.intent.action.MAIN -c android.intent.category.HOME');
   console.log('Fixture clear');
   await device.clear(pkg);
   await device.runOk('am wait-for-broadcast-idle');
   console.log('Fixture grant');
   await device.grant(pkg, permission);
+  await device.runOk("am wait-for-broadcast-idle");
   console.log('Launch JourneyActivity');
   await start();
   await wait('Permission granted');
