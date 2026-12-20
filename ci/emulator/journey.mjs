@@ -19,10 +19,15 @@ const start = async (extra = '') => {
     if (focus.includes('io.adbk.smoke/') && focus.includes('JourneyActivity')) return;
     await new Promise(resolve => setTimeout(resolve, 150));
   } while (Date.now() < deadline);
+  console.log((await device.run('logcat -d -t 120 ActivityTaskManager:I ActivityManager:I AndroidRuntime:E "*:S"')).stdout);
   assert.fail('JourneyActivity never took window focus: ' + focus);
 };
 const wait = text => device.waitFor({ text }, { timeout: 10000 });
 try {
+  // Smoke ends with the input field focused. Finish its task and wait for
+  // the launcher before clearing app data and changing runtime permissions.
+  await device.runOk('am force-stop io.adbk.smoke');
+  await device.runOk('am start -W -a android.intent.action.MAIN -c android.intent.category.HOME');
   console.log('Fixture clear');
   await device.clear(pkg);
   await device.runOk('am wait-for-broadcast-idle');
