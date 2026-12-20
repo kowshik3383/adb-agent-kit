@@ -11,7 +11,16 @@ server together. Change the protocol version for incompatible wire changes.
 A published GitHub release triggers npm publication. Only publish a release
 after explicit owner authorization and a green release commit.
 
-## Unreleased
+## 0.3.0
+
+- Added an opt-in instrumentation backend, local OCR and compact incremental snapshots.
+- MCP hosts can set `ADBK_DISABLE_FILE_PATHS=1` to reject client paths.
+  Keep trace files in a trusted directory with mode 0600 on Unix.
+- Replay rejects ambiguous targets. Use a unique label or description.
+  Recordings with typed values require input variables for replay.
+- The Android 14 fixture completed 1,306 verified taps in an hour.
+  Physical OEM compatibility and sub-150 ms p95 remain unverified.
+
 
 - Canvas fixture readiness checks both the foreground package and expected OCR word. See the [0.3.0 draft](docs/release-candidate.md).
 

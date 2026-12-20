@@ -1,21 +1,29 @@
-# 0.3.0 candidate checklist
+# 0.3.0 release record
 
-The package remains at 0.2.2 until release approval. Keep client and bundled
+Keep client and bundled
 server together. Re-read the UI on STALE_REF. Reconcile uncertain commands
 against the current screen before retrying. Use stable text or content
 descriptions when a recording has duplicate labels.
 
-- [x] [Five emulator APIs](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50647637593)
-  and [Node 18 through 24](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50647637635)
-  passed at c7924a0.
-- [x] Local production npm audit and clean offline package import checks at that revision.
-- [ ] Verify repeated Android passes and the final packed candidate.
-- [ ] Review one-hour resource trends and recovery times.
-- [ ] Publish full matched flow samples with failures and resource boundaries.
-- [ ] Run the [paired model evaluation](evaluation.md) with approved model access.
-- [ ] Keep physical and OEM coverage marked unverified pending hardware evidence.
+## Verification
 
-## Release notes draft
+- [Android API 26 through 36, five selected APIs](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50657098213)
+  and [Node 18, 20, 22 and 24](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50657098160)
+  passed on the profiling revision.
+- The [matched study](../bench/MATCHED.md) covers 1,200 journeys, 1,306
+  verified endurance actions and host resource limitations.
+- On the [separate optimized run](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50676671453),
+  all 100 five-step journeys succeeded. Warm median was 3.877 s and p95 was
+  4.237 s. This variant starts a known activity directly, verifies the
+  foreground fixture, waits for confirmation with a 40 ms quiet interval
+  and verifies input text without an additional idle wait. It does not
+  change the default library or the matched study.
+- The tap p95 target below 150 ms remains open. A shorter touch hold
+  did not reliably reduce latency. Physical devices and OEM variants
+  remain outside the tested scope.
+- See the [security review](../SECURITY.md) and [model evaluation](evaluation.md).
+
+## Release notes
 
 The Android client can wait for a named destination and use event-driven
 settling. The instrumentation APK offers another server launch path. Local

@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/0c409f9c-aea5-4649-8bc8-64f4efd82d8d
 ## Quick start
 
 Requirements: Node 18+, an ADB server running (`adb start-server`), and a device or emulator with USB debugging on.
-The optional server requires the legacy `uiautomator runtest` command and access to UiAutomation. See [tested images and troubleshooting](docs/compatibility.md).
+The default server path requires the legacy `uiautomator runtest` command and access to UiAutomation. See [tested images and troubleshooting](docs/compatibility.md).
 
 ### 1. One-line MCP install (recommended)
 
@@ -104,7 +104,7 @@ testing is tracked separately in [#1](https://github.com/kowshik3383/adb-agent-k
 [Performance investigation and comparison chart](bench/investigation.md)
 
 [Reproduction commands and results](bench/README.md) cover a host XML
-parser benchmark and [400 matched Android fixture journeys](bench/API34.md). Check the sample
+parser benchmark, [1,200 matched single-flow journeys](bench/MATCHED.md) and the earlier [400 per-step journeys](bench/API34.md). Check the sample
 counts, timing boundaries and failures before comparing tools. Historical
 [Xiaomi baseline](bench/bench-before.json) and [server](bench/bench-after.json)
 runs used a different app, host and methodology.
@@ -162,8 +162,7 @@ For MCP, set `ADBK_BACKEND=shell` to disable the on-device server, or `ADBK_BACK
 ## JS API
 
 This example uses the installed test APK on a fresh CI emulator. Replace
-the serial and selectors for other applications. The code targets this
-checkout. Published npm versions may predate the destination option.
+the serial and selectors for other applications. Use version 0.3.0 or later for destination-aware taps.
 
 ```js
 import { Device } from 'adb-agent-kit';
