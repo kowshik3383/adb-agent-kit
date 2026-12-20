@@ -39,11 +39,12 @@ try {
       } else await launch();
       report({ recovery: i === 250 ? 'socket' : 'app restart', ms: performance.now() - t });
     }
-    const button = await device.waitFor({ text: 'CONFIRM FIXTURE' });
+    const before = await device.snapshot();
+    const button = before.items.find(n => n.text === 'CONFIRM FIXTURE') ?? await device.waitFor({ text: 'CONFIRM FIXTURE' });
     const group = Math.floor(i / 2) % windows.length;
     const until = { text: i % 2 ? 'Fixture ready' : 'Fixture confirmed' };
     const t = performance.now();
-    const result = await device.tap({ x: button.cx, y: button.cy }, { until, fastTap: group === 2, stableMs: windows[group], settleTimeout: 5000 });
+    const result = await device.tap({ x: button.cx, y: button.cy }, { until, before, fastTap: group === 2, stableMs: windows[group], settleTimeout: 5000 });
     assert.ok(result.settled);
     assert.equal(device._last.via, 'server');
     assert.equal(device.server.waiters.length, 0);

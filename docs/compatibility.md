@@ -74,3 +74,10 @@ destination with a 10 ms quiet window by default. Check the returned
 tap for animations, repeated labels and irreversible actions. Missing or
 ambiguous outcomes require a fresh observation before deciding what to do.
 Older servers use their normal touch duration. This option is absent in 0.3.0.
+
+For coordinate taps, an immediate caller may pass the unmodified snapshot
+used to locate the button as `before`. Only the latest snapshot from this
+device, returned within 50 ms, can replace the extra preflight read. Never
+reuse it after another action. The CI profile locates the button before
+starting the timer for all three groups. It measures tap through destination
+verification, excluding the initial observation.

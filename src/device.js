@@ -241,6 +241,7 @@ export class Device {
     if (diff) snap.diff = diffSnapshots(prev, snap);
     this.metrics.record('snapshot', ms, { via });
     this._last = snap;
+    this._observedAt = performance.now();
     return snap;
   }
 
@@ -370,7 +371,12 @@ export class Device {
     if (o.fastTap === true) {
       // Resolve refs against the caller's observation before refreshing it.
       // Named selectors and refs already took a fresh snapshot in _resolve.
-      const before = sel?.x != null && sel?.y != null ? await this.snapshot() : this._last;
+      let before = this._last;
+      if (sel?.x != null && sel?.y != null) {
+        const reuse = before && before === o.before && performance.now() - this._observedAt <= 50;
+        if (!reuse) before = await this.snapshot();
+      }
+      this._observedAt = -Infinity;
       if (findNode(before.items, o.until)) throw new Error('fastTap destination is already visible');
     }
     await this._ensureServer();

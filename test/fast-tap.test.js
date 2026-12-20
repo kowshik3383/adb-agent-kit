@@ -43,3 +43,19 @@ test('fastTap checks the destination on the same screen as the named control', a
   await assert.rejects(d.tap({ text: 'Next' }, { fastTap: true, until: 'Done' }), /already visible/);
   assert.equal(reads, 1);
 });
+
+test('coordinate preflight can reuse the latest explicit observation once', async () => {
+  const d = new Device({ persistent: false });
+  const before = d._last = { items: [{ text: 'Done' }] };
+  let reads = 0;
+  d.snapshot = async () => { reads++; return before; };
+  const tap = () => d.tap(point, { fastTap: true, before, until: 'Done' });
+  d._observedAt = performance.now();
+  await assert.rejects(tap(), /already visible/);
+  assert.equal(reads, 0);
+  await assert.rejects(tap(), /already visible/);
+  assert.equal(reads, 1);
+  d._observedAt = performance.now() - 100;
+  await assert.rejects(tap(), /already visible/);
+  assert.equal(reads, 2);
+});

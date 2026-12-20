@@ -97,7 +97,7 @@ export class Device {
   screenSize(): Promise<ScreenSize>;
   waitFor(sel: Selector | string, opts?: { timeout?: number; interval?: number; gone?: boolean }): Promise<Record<string, unknown> | null>;
   waitIdle(opts?: { stableMs?: number; timeout?: number; minDelay?: number; until?: Destination }): Promise<Snapshot & { settled: boolean }>;
-  tap(sel: Selector | string, opts?: { fastTap?: boolean; settle?: boolean; until?: Destination; stableMs?: number; settleTimeout?: number; timeout?: number; interval?: number }): Promise<Record<string, unknown>>;
+  tap(sel: Selector | string, opts?: { fastTap?: boolean; before?: Snapshot; settle?: boolean; until?: Destination; stableMs?: number; settleTimeout?: number; timeout?: number; interval?: number }): Promise<Record<string, unknown>>;
   doubleTap(sel: Selector | string, opts?: { settle?: boolean; stableMs?: number; settleTimeout?: number; timeout?: number }): Promise<Record<string, unknown>>;
   longPress(sel: Selector | string, opts?: { ms?: number; settle?: boolean; stableMs?: number; settleTimeout?: number; timeout?: number }): Promise<Record<string, unknown>>;
   type(value: string, opts?: { into?: Selector | string; submit?: boolean; timeout?: number; settle?: boolean }): Promise<Record<string, unknown>>;
