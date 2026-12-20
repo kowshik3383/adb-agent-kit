@@ -18,8 +18,13 @@ public final class MainActivity extends Activity {
         status.setText("Fixture ready");
         Button confirm = new Button(this);
         confirm.setText("Confirm fixture");
-        confirm.setOnClickListener(view ->
-            status.postDelayed(() -> status.setText("Fixture confirmed"), 500));
+        if (getIntent().getBooleanExtra("endurance", false)) {
+            confirm.setOnClickListener(view -> status.setText(
+                "Fixture ready".contentEquals(status.getText()) ? "Fixture confirmed" : "Fixture ready"));
+        } else {
+            confirm.setOnClickListener(view ->
+                status.postDelayed(() -> status.setText("Fixture confirmed"), 500));
+        }
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setContentDescription("Fixture input");
