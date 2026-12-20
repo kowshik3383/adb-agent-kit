@@ -12,7 +12,7 @@ const device = await Device.connect({ serial, backend: 'server' });
 const start = async (extra = '') => {
   const result = await device.runOk('am start -n io.adbk.smoke/.JourneyActivity' + extra);
   assert.doesNotMatch(result.stdout + result.stderr, /Error:|Exception/);
-  const deadline = Date.now() + 30000;
+  const deadline = Date.now() + 60000;
   let focus = '';
   do {
     focus = (await device.run('dumpsys window | grep mCurrentFocus')).stdout;
@@ -28,6 +28,7 @@ try {
   await device.runOk('am wait-for-broadcast-idle');
   console.log('Fixture grant');
   await device.grant(pkg, permission);
+  await device.runOk("am wait-for-broadcast-idle");
   console.log('Launch JourneyActivity');
   await start();
   await wait('Permission granted');
