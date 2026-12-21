@@ -9,9 +9,9 @@ The [five-image Android matrix](https://github.com/kowshik3383/adb-agent-kit/act
 
 ## P2 — Verification
 
-- [ ] Review both [three-hour emulator sessions](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50692403534) for errors, memory growth and latency drift. The first was running and the second queued when this draft opened. Continuous six-hour operation remains unverified.
+- [x] Reviewed [two independent three-hour API 34 sessions](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50692403534) using [the raw JSONL analysis](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50819173583/job/156836924461). Both passed with consecutive action IDs (3,924 and 3,913). Comparing the first and last 100 per group, 40 ms p95 fell from 164.3 to 154.8 ms and 183.1 to 175.3 ms. At 180 ms it moved from 369.9 to 371.7 ms and 378.5 to 377.1 ms. Mean Node RSS grew about 2.7 MiB in each session. Peak active resources in those windows held at four. These samples cannot rule out leaks or demonstrate uninterrupted six-hour operation.
 - [ ] Finish the security and privacy review covering input handling, authentication, sensitive logs, screenshots and recordings (#12).
-- [ ] Extend matched competitive benchmarks with 20-step journeys, single-flow Maestro and consistent token accounting (#10, #22).
+- [ ] Extend matched competitive benchmarks with 20-step journeys, single-flow Maestro and consistent token accounting (#22, including the former #10).
 - [ ] Check the remaining architecture, recovery, performance and developer experience issues against tests and link evidence before closing each one (#2, #3, #4, #11).
 
 ## P3 — Release and outreach
