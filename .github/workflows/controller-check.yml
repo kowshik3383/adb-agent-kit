@@ -1,13 +1,14 @@
 name: Verify goal-constrained controller
 on:
-  push:
-    branches: [fix/autonomous-stop]
+  pull_request:
+    types: [synchronize]
     paths: ['.github/workflows/controller-check.yml']
 permissions:
   contents: read
   actions: read
 jobs:
   endurance:
+    if: github.head_ref == 'fix/autonomous-stop' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -29,20 +30,17 @@ jobs:
                       print(group, sorted(r['ms'] for r in window)[94], sum(r['rss'] for r in window)/len(window)/1048576, max(r['resources'] for r in window))
           PY
   benchmark:
+    if: github.head_ref == 'fix/autonomous-stop' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((inputs.agent || true) && '[0,1,2,3,4,5]' || '[0]') }}
+        shard: [0, 1, 2, 3, 4, 5]
     timeout-minutes: 45
     env:
-      ASSISTED: ${{ inputs.assisted || false }}
-      INTERACTIVE: ${{ true || false }}
+      ASSISTED: 'false'
+      INTERACTIVE: 'true'
       MODEL_SHARD: ${{ matrix.shard }}
-      VERIFIED_JOURNEY: ${{ inputs.optimized || false }}
-      MATCHED_SIZE: ${{ inputs.size || '5' }}
-      ITERATIONS: ${{ inputs.iterations || '2' }}
-      TOOLS: ${{ (inputs.optimized && 'kit') || inputs.tools || 'adb kit appium maestro' }}
       ANDROID_SERIAL: emulator-5554
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
@@ -64,34 +62,21 @@ jobs:
         run: |
           bash ci/emulator/install-sdk.sh "platforms;android-34" "build-tools;34.0.0" emulator
           bash ci/emulator/build-fixture.sh .tmp/emulator-fixture
-      - name: Provision Appium
-        if: (inputs.agent || true) != true && contains(env.TOOLS, 'appium')
-        run: |
-          npm install -g appium@2.19.0
-          appium driver install uiautomator2@4.2.9
-      - name: Provision Maestro
-        if: (inputs.agent || true) != true && contains(env.TOOLS, 'maestro')
-        run: |
-          curl -fsSL https://github.com/mobile-dev-inc/maestro/releases/download/cli-1.40.3/maestro.zip -o /tmp/maestro.zip
-          echo "80b753d4c725967b32b1be0dd8961c93d3b1422f66eb795e1fdcdbe677b0a2d5  /tmp/maestro.zip" | sha256sum -c
-          unzip -q /tmp/maestro.zip -d /tmp
-          echo /tmp/maestro/bin >> "$GITHUB_PATH"
       - name: Start isolated CPU model
-        if: inputs.agent || true
         run: |
           docker run -d --name local-model -p 127.0.0.1:11434:11434 ollama/ollama@sha256:50ab2378567a62b811a2967759dd91f254864c3495cbe50576bd8a85bc6edd56
           curl -fsS --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:11434/api/version
-          docker exec local-model ollama pull ${{ true && 'qwen2.5:3b' || 'qwen2.5:0.5b' }}
+          docker exec local-model ollama pull qwen2.5:3b
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: default
           arch: x86_64
           profile: pixel_6
-          script: ${{ (inputs.agent || true) && 'bash bench/run-model.sh' || 'bash bench/run-fixture.sh' }}
+          script: bash bench/run-model.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ (inputs.agent || true) && format('model-{0}', matrix.shard) || 'fixture-raw' }}
+          name: model-${{ matrix.shard }}
           path: .tmp/results/
           if-no-files-found: warn
