@@ -72,9 +72,9 @@ async function trial(task, mode) {
       goal: task.prompt, observe: () => d.snapshot(),
       choose: async ({ goal, screen, history, options, remaining }) => {
         const prompt = [
-          'Android control. Choose exactly one NEXT action. If the goal has been achieved, choose done now. Never repeat completed steps.',
+          'Choose the next unfinished action in instruction order. Check current text and action history before choosing. If the goal has been achieved, choose done now. Never repeat completed steps.',
           'type enters the specified text. Use the exact input from the goal. For other actions use empty value.',
-          'Sign in requires typing 東京 first unless testing invalid or empty login. down reveals higher row numbers. reset holds Increment.',
+          'Type a specified name before signIn. To remove an interior character move left from the end then delete. For first or second choice use choiceOne or choiceTwo. down reveals higher row numbers. reset holds Increment.',
           'Goal: ' + goal, 'Previous actions: ' + JSON.stringify(history), 'Current screen: ' + screen,
           'Choices: ' + options.join(', '),
         ].join('\n');
@@ -82,7 +82,7 @@ async function trial(task, mode) {
         const format = { type: 'object', required: ['action','value'], properties: {
           action: { type: 'string', enum: options }, value: { type: 'string' },
         } };
-        if (assisted) {
+        if (assisted || interactive) {
           const literal = goal.match(/(?:type|enter|sign(?:ing)? in as) ([a-zA-Z0-9東京]+)/i)?.[1];
           format.properties.value.enum = literal ? ['', literal] : [''];
         }
