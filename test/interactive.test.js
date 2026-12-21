@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { interact, menu } from '../bench/interactive.mjs';
+import { interact, menu, goalMenu } from '../bench/interactive.mjs';
 
 const screen = { app: 'io.adbk.smoke', hash: 'one', items: [{ text: 'Increment' }], text: 'Increment' };
 const plan = action => ({ prompt_eval_count: 10, eval_count: 5, response: JSON.stringify({ action }) });
@@ -88,4 +88,18 @@ test('row matching uses complete numbers and corrects overshoot', async () => {
     execute: async step => { assert.equal(step.action, 'up'); row = 12; },
   });
   assert.equal(result.executed.length, 1);
+});
+
+test('goal constraints prevent reversing a selection or incrementing after reset', () => {
+  const options = ['done', 'choiceOne', 'choiceTwo', 'increment', 'reset'];
+  for (const action of ['choiceOne', 'choiceTwo']) {
+    assert.deepEqual(goalMenu(options, 'Select a choice', [{ action }], screen), ['done']);
+  }
+  assert.deepEqual(goalMenu(options, 'Reset the counter', [{ action: 'reset' }], screen), ['done']);
+});
+
+test('explicit denial completes on the fixture permission screen', () => {
+  const dialog = { app: 'com.android.permissioncontroller' };
+  const goal = 'Request camera access and deny it';
+  assert.deepEqual(goalMenu(menu(dialog, goal), goal, [{ action: 'camera' }], dialog), ['deny']);
 });
