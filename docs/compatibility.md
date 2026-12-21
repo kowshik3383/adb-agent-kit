@@ -68,13 +68,14 @@ and unlisted API levels are unverified by this matrix.
 For a test that transitions to a previously absent label, JavaScript callers
 can opt in with `await device.tap('Next', { fastTap: true, until: 'Result' })`.
 The client observes the screen first and refuses an already present destination.
-The updated server queues a 24 ms touch and the client then checks the requested
+The updated server injects a synchronous 12 ms press and the client checks the requested
 destination with a 10 ms quiet window by default. Check the returned
 `settled` flag. Rendering may continue beyond that interval. Use the normal
 tap for animations, repeated labels and irreversible actions. Missing or
 ambiguous outcomes require a fresh observation before deciding what to do.
 Older servers use their normal touch duration. This option is absent in 0.3.0.
 
+If the destination is missing after the first quiet window, the client checks once more before waiting for a new event. This never repeats the press.
 For coordinate taps, an immediate caller may pass the unmodified snapshot
 used to locate the button as `before`. Only the latest snapshot from this
 device, returned within 50 ms, can replace the extra preflight read. Never
