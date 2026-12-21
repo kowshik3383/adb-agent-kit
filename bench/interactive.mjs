@@ -65,12 +65,20 @@ export function goalMenu(options, goal, executed, snap) {
   }
   if (!/confirm|type |enter |sign|camera|choice|page|reset/i.test(goal)) return options;
   const used = action => executed.some(step => step.action === action);
+  // The fixture inserts text with the caret at the end. Backspace removes
+  // the preceding character, so a penultimate edit needs one left first.
+  const typed = executed.find(step => step.action === 'type')?.value;
+  const remove = goal.match(/(?:remove|delete) (\S)(?=\s|$)/i)?.[1];
+  const editBeforeLast = typed && remove && typed.indexOf(remove) >= 0 &&
+    typed.indexOf(remove) === typed.lastIndexOf(remove) && typed.at(-2) === remove;
   const candidates = guardedChoices(options, goal, executed).filter(action => {
     // Mutually exclusive actions must not undo a completed selection.
     if (action === 'choiceOne' || action === 'choiceTwo') {
       return !used('choiceOne') && !used('choiceTwo');
     }
     if (action === 'increment' && /reset/i.test(goal)) return false;
+    if (editBeforeLast && action === 'delete' && !used('left')) return false;
+    if (editBeforeLast && action === 'signIn' && !used('delete')) return false;
     if (action === 'left' && (/final|last/i.test(goal) || used('delete'))) return false;
     return true;
   });

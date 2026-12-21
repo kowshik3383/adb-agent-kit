@@ -114,3 +114,14 @@ test('a visible target row needs no final model request', async () => {
   assert.deepEqual(result.visible, ['Fixture row 59']);
   assert.equal(result.inputTokens, 0);
 });
+
+test('backspace must be positioned before removing a penultimate character', () => {
+  const options = ['left', 'delete', 'signIn', 'done'];
+  const goal = 'Enter abc, remove b and sign in';
+  const steps = [{ action: 'type', value: 'abc' }];
+  assert.deepEqual(goalMenu(options, goal, steps, screen), ['left', 'done']);
+  steps.push({ action: 'left' });
+  assert.deepEqual(goalMenu(options, goal, steps, screen), ['delete', 'done']);
+  steps.push({ action: 'delete' });
+  assert.deepEqual(goalMenu(options, goal, steps, screen), ['signIn', 'done']);
+});
