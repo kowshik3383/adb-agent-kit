@@ -65,3 +65,27 @@ test('contract mode refuses unrelated action requests', async () => {
   });
   assert.equal(row.error, 'no safe action');
 });
+
+test('autonomous policy stops at the observed count without a scoring callback', async () => {
+  let count = 0;
+  const result = await interact({
+    goal: 'Increment the counter to 2',
+    observe: async () => ({ ...screen, hash: String(count), items: [...screen.items, { text: 'Count ' + count }] }),
+    choose: async ({ options }) => plan(options.find(a => a === 'increment') ?? 'done'),
+    execute: async () => { count++; },
+  });
+  assert.equal(count, 2);
+  assert.equal(result.error, undefined);
+  assert.equal(result.turns.length, 2);
+});
+
+test('row matching uses complete numbers and corrects overshoot', async () => {
+  let row = 120;
+  const result = await interact({
+    goal: 'Bring row 12 into view',
+    observe: async () => ({ ...screen, hash: String(row), items: [{ text: 'Fixture row ' + row }] }),
+    choose: async ({ options }) => plan(options.find(a => a !== 'done') ?? 'done'),
+    execute: async step => { assert.equal(step.action, 'up'); row = 12; },
+  });
+  assert.equal(result.executed.length, 1);
+});
