@@ -64,7 +64,18 @@ export function goalMenu(options, goal, executed, snap) {
       a === (target < Math.min(...visible) ? 'up' : 'down'));
   }
   if (!/confirm|type |enter |sign|camera|choice|page|reset/i.test(goal)) return options;
-  const candidates = guardedChoices(options, goal, executed);
+  const used = action => executed.some(step => step.action === action);
+  const candidates = guardedChoices(options, goal, executed).filter(action => {
+    // Mutually exclusive actions must not undo a completed selection.
+    if (action === 'choiceOne' || action === 'choiceTwo') {
+      return !used('choiceOne') && !used('choiceTwo');
+    }
+    if (action === 'increment' && /reset/i.test(goal)) return false;
+    if (action === 'left' && (/final|last/i.test(goal) || used('delete'))) return false;
+    return true;
+  });
+  // An explicit denial is still outstanding while the permission dialog is open.
+  if (snap.app === 'com.android.permissioncontroller' && candidates.includes('deny')) return ['deny'];
   return [...candidates, 'done'];
 }
 
