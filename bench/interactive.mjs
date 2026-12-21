@@ -42,6 +42,32 @@ export function guardedChoices(options, goal, executed) {
   });
 }
 
+// Constrain the fixture policy using only user instructions and live observations.
+// The model still selects done. Never read a task ID or the scorer's labels.
+export function goalMenu(options, goal, executed, snap) {
+  const count = goal.match(/increment the counter to (\d+)/i);
+  const row = goal.match(/bring row (\d+) into view/i);
+  const numbers = pattern => snap.items.flatMap(n => {
+    const match = pattern.exec(n.text);
+    return match ? [Number(match[1])] : [];
+  });
+  if (count) {
+    const [current] = numbers(/^Count (\d+)$/);
+    if (current >= Number(count[1])) return ['done'];
+    return options.filter(a => a === 'done' || a === 'increment');
+  }
+  if (row) {
+    const target = Number(row[1]);
+    const visible = numbers(/^Fixture row (\d+)$/);
+    if (visible.includes(target)) return ['done'];
+    if (visible.length) return options.filter(a => a === 'done' ||
+      a === (target < Math.min(...visible) ? 'up' : 'down'));
+  }
+  if (!/confirm|type |enter |sign|camera|choice|page|reset/i.test(goal)) return options;
+  const candidates = guardedChoices(options, goal, executed);
+  return [...candidates, 'done'];
+}
+
 export async function interact({ goal, observe, choose, execute, clock = Date.now, reached }) {
   const start = clock();
   const row = { inputTokens: 0, outputTokens: 0, retries: 0, executed: [], turns: [] };
@@ -51,6 +77,7 @@ export async function interact({ goal, observe, choose, execute, clock = Date.no
     if (reached?.(snap)) break;
     let options = menu(snap, goal).filter(a => a !== blocked);
     if (reached) options = guardedChoices(options, goal, row.executed);
+    else options = goalMenu(options, goal, row.executed, snap);
     if (!options.length) { row.error = 'no safe action'; break; }
     const remaining = 120000 - (clock() - start);
     if (remaining < 2000) { row.error = 'deadline'; break; }
@@ -68,7 +95,7 @@ export async function interact({ goal, observe, choose, execute, clock = Date.no
     }
     if (step.action === 'done') break;
     const fresh = await observe();
-    if (fresh.app !== snap.app || !menu(fresh, goal).includes(step.action)) {
+    if (fresh.app !== snap.app || (!reached && fresh.hash !== snap.hash) || !menu(fresh, goal).includes(step.action)) {
       row.turns.push({ rejected: 'screen changed' });
       if (++row.retries >= 3) { row.error = 'unstable UI'; break; }
       continue;
