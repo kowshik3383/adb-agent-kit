@@ -43,7 +43,7 @@ export function guardedChoices(options, goal, executed) {
 }
 
 // Constrain the fixture policy using only user instructions and live observations.
-// The model still selects done. Never read a task ID or the scorer's labels.
+// Stop directly when no action besides done is available. Never read a task ID or the scorer's labels.
 export function goalMenu(options, goal, executed, snap) {
   const count = goal.match(/increment the counter to (\d+)/i);
   const row = goal.match(/bring row (\d+) into view/i);
@@ -90,9 +90,14 @@ export async function interact({ goal, observe, choose, execute, clock = Date.no
     if (reached) options = guardedChoices(options, goal, row.executed);
     else options = goalMenu(options, goal, row.executed, snap);
     if (!options.length) { row.error = 'no safe action'; break; }
+    if (!reached && options.length === 1 && options[0] === 'done') break;
     const remaining = 120000 - (clock() - start);
     if (remaining < 2000) { row.error = 'deadline'; break; }
-    const out = await choose({ goal, screen: snap.text, history: row.turns, options, remaining });
+    // Row navigation only needs the visible range, not every unrelated control.
+    const rows = snap.items.filter(n => /^Fixture row [0-9]+$/.test(n.text));
+    const screen = /bring row [0-9]+ into view/i.test(goal) && rows.length
+      ? rows.map(n => n.text).join(', ') : snap.text;
+    const out = await choose({ goal, screen, history: row.turns, options, remaining });
     row.inputTokens += out.prompt_eval_count;
     row.outputTokens += out.eval_count;
     if (clock() - start >= 120000) { row.error = 'deadline'; break; }

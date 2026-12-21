@@ -103,3 +103,14 @@ test('explicit denial completes on the fixture permission screen', () => {
   const goal = 'Request camera access and deny it';
   assert.deepEqual(goalMenu(menu(dialog, goal), goal, [{ action: 'camera' }], dialog), ['deny']);
 });
+
+test('a visible target row needs no final model request', async () => {
+  const result = await interact({
+    goal: 'Bring row 59 into view',
+    observe: async () => ({ ...screen, items: [{ text: 'Fixture row 59' }] }),
+    choose: async () => assert.fail('redundant inference'),
+    execute: async () => assert.fail('unexpected action'),
+  });
+  assert.deepEqual(result.visible, ['Fixture row 59']);
+  assert.equal(result.inputTokens, 0);
+});
