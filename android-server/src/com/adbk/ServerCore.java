@@ -92,7 +92,7 @@ public final class ServerCore {
           snapshotResponse(arg);
         } else if (cmd.equals("tap")) {
           int[] p = ints(arg, 2);
-          if (arg.endsWith(" verified")) tap(p[0], p[1], 24, false);
+          if (arg.endsWith(" verified")) tap(p[0], p[1], 12);
           else tap(p[0], p[1], 50);
           respond("ok");
         } else if (cmd.equals("dtap")) {
@@ -228,29 +228,21 @@ public final class ServerCore {
   }
 
   private void inject(MotionEvent event) throws IOException {
-    inject(event, true);
-  }
-
-  private void inject(MotionEvent event, boolean sync) throws IOException {
     try {
-      if (!automation.injectInputEvent(event, sync)) throw new IOException("touch injection denied");
+      if (!automation.injectInputEvent(event, true)) throw new IOException("touch injection denied");
     } finally { event.recycle(); }
   }
 
   private void tap(int x, int y, int holdMs) throws Exception {
-    tap(x, y, holdMs, true);
-  }
-
-  private void tap(int x, int y, int holdMs, boolean sync) throws Exception {
     long down = SystemClock.uptimeMillis();
     MotionEvent e = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
     e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-    inject(e, sync);
+    inject(e);
     sleep(holdMs);
     long up = SystemClock.uptimeMillis();
     MotionEvent u = MotionEvent.obtain(down, up, MotionEvent.ACTION_UP, x, y, 0);
     u.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-    inject(u, sync);
+    inject(u);
   }
 
   private void swipe(int x1, int y1, int x2, int y2, int durationMs) throws Exception {
