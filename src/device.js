@@ -303,14 +303,14 @@ export class Device {
     }
   }
 
-  async waitIdle({ stableMs = 300, timeout = 3000, minDelay = 0, until } = {}) {
+  async waitIdle({ stableMs = 300, timeout = 3000, minDelay = 0, until, recheckOnce = false } = {}) {
     validateDestination(until);
     nonnegative(stableMs, 'stableMs');
     nonnegative(timeout, 'timeout');
     if (minDelay) await sleep(minDelay);
     const end = Date.now() + timeout;
     let prev = null, since = 0, snap;
-    let events = true;
+    let events = true, reads = 0;
     for (;;) {
       const start = Date.now();
       const server = this.server;
@@ -318,7 +318,7 @@ export class Device {
         let result;
         try {
           result = await server.settleXml({
-            stableMs, timeout: end - start, waitForChange: !!snap,
+            stableMs, timeout: end - start, waitForChange: !!snap && !(recheckOnce && reads === 1),
           });
         } catch (error) {
           if (this.server === server) await this._dropServer(error);
@@ -328,6 +328,9 @@ export class Device {
           snap.settled = result.settled && Date.now() <= end;
           if (until == null || findNode(snap.items, until)) return snap;
           if (!snap.settled || Date.now() >= end) throw new ElementNotFound(until, snap);
+          // A transition can finish between the first hierarchy and event registration.
+          // Give fastTap one more quiet-window read before waiting for a new event.
+          reads++;
           continue;
         }
         events = false;
@@ -382,7 +385,7 @@ export class Device {
     await this._ensureServer();
     if (this.server) await this._runServerMutation((s) => s.tap(n.cx, n.cy, o.fastTap === true));
     else await this.runOk(`input tap ${n.cx} ${n.cy}`, 'tap');
-    const snap = o.settle === false ? null : await this.waitIdle({ until: o.until, minDelay: this.server?.settleXml && o.until != null && o.stableMs != null ? 0 : 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
+    const snap = o.settle === false ? null : await this.waitIdle({ until: o.until, recheckOnce: o.fastTap === true, minDelay: this.server?.settleXml && o.until != null && o.stableMs != null ? 0 : 80, stableMs: o.stableMs ?? 180, timeout: o.settleTimeout ?? 2000 });
     return { tapped: n.ref != null ? describe(n) : n.desc, settled: snap ? snap.settled : undefined, via: this.server ? 'server' : 'shell' };
   }
 
