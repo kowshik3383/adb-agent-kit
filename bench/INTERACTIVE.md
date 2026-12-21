@@ -34,6 +34,23 @@ Three scroll tasks (rows 35, 48 and 59) timed out after direction changes.
 The remaining misses were editing 東x京 before sign-in and choosing the
 second option after login. Both sequences ran out of permitted actions.
 
+## Goal-constrained controller
+
+The latest run matched all 30 final states in the API 34 fixture. This is a hybrid controller tuned on these tasks. It does not use the scorer's expected labels to stop. It interprets goal wording, filters actions using the UI and history, and can stop without another model call when only done remains. The model can also choose done early. Numeric targets, explicit denial, exclusive choices and editing rules constrain the model. Row requests use only visible row labels. These results do not establish model-only success or generalization to unfamiliar apps.
+
+The same Qwen digest, six shards, task list, 120-second deadline, 30-turn limit and offline scoring rules apply. All four runs are included to show the changes during tuning. Replans count rejected or stale decisions, not constraints imposed by the controller.
+
+| Controller and run | Matched | Input tokens | Output tokens | Replans | Summed seconds | Missed IDs |
+|---|---:|---:|---:|---:|---:|---|
+| [Goal filters](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50819173583) | 24/30 | 43628 | 1887 | 0 | 1469.966 | 14, 17, 18, 20, 21, 23 |
+| [Exclusive actions](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50820928468) | 29/30 | 36714 | 1599 | 0 | 1268.547 | 9 |
+| [Forced stops and compact rows](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50823077786) | 29/30 | 21972 | 1157 | 0 | 873.605 | 13 |
+| [Caret guard](https://github.com/kowshik3383/adb-agent-kit/actions/runs/50824840782) | 30/30 | 22240 | 1180 | 0 | 712.022 | None |
+
+The first run reversed selections and resets and left one denial unfinished. Row 59 exceeded the deadline in the second run. The third removed a final character instead of the requested interior character. The last run required positioning the caret before that edit. Confirm with independent tasks before extrapolating.
+
+The current interactive workflow runs the constrained controller unless assisted mode is selected. Historical model-only rows retain the same interactive file format. Use the run ID to identify the policy. Score the latest saved run with `node bench/score-interactive.mjs bench/results/verified/50824840782.jsonl`.
+
 ## Reproduce
 
 Run the fixture benchmark workflow manually with `interactive` enabled.
