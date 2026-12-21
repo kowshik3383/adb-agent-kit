@@ -20,6 +20,7 @@ test('fastTap requests one injection, then requires the destination', async () =
     assert.equal(opts.until, 'Done');
     assert.equal(opts.stableMs, 10);
     assert.equal(opts.minDelay, 0);
+    assert.equal(opts.recheckOnce, true);
     throw Error('missing destination');
   };
   await assert.rejects(d.tap(point, { fastTap: true, until: 'Done' }), /missing destination/);
@@ -58,4 +59,19 @@ test('coordinate preflight can reuse the latest explicit observation once', asyn
   d._observedAt = performance.now() - 100;
   await assert.rejects(tap(), /already visible/);
   assert.equal(reads, 2);
+});
+
+test('only fastTap gets one extra read before the normal event wait', async () => {
+  for (const recheckOnce of [true, false]) {
+    const d = new Device({ persistent: false });
+    const waits = [];
+    d.server = { ready: true, settleXml: async opts => {
+      waits.push(opts.waitForChange);
+      return { settled: true, xml: 'stub' };
+    } };
+    d._snapshotFromXml = () => ({ items: [{ text: waits.length >= 3 ? 'Done' : 'Pending' }] });
+    const result = await d.waitIdle({ until: { text: 'Done' }, recheckOnce });
+    assert.equal(result.settled, true);
+    assert.deepEqual(waits, [false, !recheckOnce, true]);
+  }
 });
