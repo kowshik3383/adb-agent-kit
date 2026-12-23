@@ -72,6 +72,7 @@ pub enum Mode {
     Instrumentation,
 }
 pub struct Device {
+    launch_cache: std::collections::HashMap<String, String>,
     addr: AdbAddress,
     serial: String,
     mode: Mode,
@@ -149,6 +150,7 @@ impl Device {
             session,
             server,
             last: None,
+            launch_cache: Default::default(),
             file_dump: false,
             v2: true,
             ready: false,
@@ -361,3 +363,5 @@ fn validate_destination(until: Option<&Value>) -> Result<()> {
 }
 mod actions;
 pub use actions::{Gesture, TapOptions};
+mod controls;
+pub use controls::Controls;

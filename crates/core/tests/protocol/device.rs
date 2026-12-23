@@ -214,3 +214,149 @@ async fn connect_filters_offline_and_reports_ambiguity() {
         f.verify().await;
     }
 }
+
+#[tokio::test]
+async fn package_and_control_operations_validate_before_transport() {
+    let f=Fake::start(vec![
+ reply("shell,v2,raw:pm grant com.demo android.permission.CAMERA",""),
+ reply("shell,v2,raw:pm revoke com.demo android.permission.CAMERA",""),
+ reply("shell,v2,raw:pm clear com.demo","Success"),
+ reply("shell,v2,raw:am start -a android.intent.action.VIEW -d 'demo://a'\\''b'",""),
+ reply("shell,v2,raw:settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0",""),
+ reply("shell,v2,raw:svc power stayon false",""),reply("shell,v2,raw:input keyevent 224",""),
+ reply("shell,v2,raw:wm dismiss-keyguard",""),
+ reply("shell,v2,raw:settings put system accelerometer_rotation 0; settings put system user_rotation 1",""),
+ reply("shell,v2,raw:settings put global policy_control null",""),
+ ]).await;
+    let mut d = device(&f);
+    for pkg in [
+        "android",
+        "com.android.systemui",
+        "com.android.providers.settings",
+        "app;exit",
+    ] {
+        assert!(d.clear(pkg, false).await.is_err());
+    }
+    for url in ["invalid", "http://a\nb", "demo:\0"] {
+        assert!(d.open_url(url).await.is_err());
+    }
+    assert!(d.launch("x;exit").await.is_err());
+    assert!(d.grant("app", "bad permission").await.is_err());
+    assert!(d.orientation("unknown").await.is_err());
+    d.grant("com.demo", "android.permission.CAMERA")
+        .await
+        .unwrap();
+    d.revoke("com.demo", "android.permission.CAMERA")
+        .await
+        .unwrap();
+    d.clear("com.demo", false).await.unwrap();
+    d.open_url("demo://a'b").await.unwrap();
+    let opts = json!({"animations":true,"stayAwake":false,"wake":true,"unlock":true,"orientation":"landscape","immersive":false});
+    let result = d
+        .controls(serde_json::from_value(opts).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        result,
+        json!({"animations":"off","stayAwake":false,"wake":true,"unlock":true,"orientation":"landscape","immersive":false})
+    );
+    f.verify().await;
+}
+#[tokio::test]
+async fn interrupted_launch_does_not_inject_another_event() {
+    let f=Fake::start(vec![
+ reply("shell,v2,raw:cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.demo","com.demo/.Main\n"),
+ vec![("host:transport:emu-5554",b"OKAY".to_vec()),("shell,v2,raw:am start -W -n 'com.demo/.Main'",b"OKAY".to_vec())]
+ ]).await;
+    assert_eq!(
+        device(&f).launch("com.demo").await.unwrap_err().code(),
+        "COMMAND_OUTCOME_UNKNOWN"
+    );
+    f.verify().await;
+}
+#[tokio::test]
+async fn command_failure_carries_exit_code() {
+    let f = Fake::start(vec![vec![
+        ("host:transport:emu-5554", b"OKAY".to_vec()),
+        (
+            "shell,v2,raw:input keyevent 4",
+            [b"OKAY".to_vec(), packet(2, b"denied"), packet(3, &[7])].concat(),
+        ),
+    ]])
+    .await;
+    let e = device(&f).key(&json!("back")).await.unwrap_err();
+    assert_eq!(e.code(), "COMMAND_FAILED");
+    assert!(e.to_string().contains("exit 7"));
+    f.verify().await;
+}
+
+#[tokio::test]
+async fn launch_reuses_then_evicts_a_component_after_explicit_failure() {
+    use adb_agent_kit::protocol::AdbAddress;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+        time::timeout,
+    };
+    async fn request(socket: &mut TcpStream) -> String {
+        let mut header = [0; 4];
+        socket.read_exact(&mut header).await.unwrap();
+        let n = usize::from_str_radix(std::str::from_utf8(&header).unwrap(), 16).unwrap();
+        let mut data = vec![0; n];
+        socket.read_exact(&mut data).await.unwrap();
+        socket.write_all(b"OKAY").await.unwrap();
+        String::from_utf8(data).unwrap()
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = AdbAddress {
+        port: listener.local_addr().unwrap().port(),
+        ..Default::default()
+    };
+    let peer = tokio::spawn(async move {
+        let mut log = vec![];
+        loop {
+            let (mut s, _) = listener.accept().await.unwrap();
+            assert_eq!(request(&mut s).await, "host:transport:test");
+            let service = request(&mut s).await;
+            let cmd = service.strip_prefix("shell,v2,raw:").unwrap();
+            let body = if cmd.starts_with("cmd package resolve-activity ") {
+                log.push("resolve");
+                "com.demo/.Main"
+            } else if cmd == "am start -W -n 'com.demo/.Main'" {
+                log.push("start");
+                if log.len() == 3 {
+                    "Error: Activity not started"
+                } else {
+                    "Status: ok"
+                }
+            } else if cmd == "monkey -p com.demo -c android.intent.category.LAUNCHER 1" {
+                log.push("monkey");
+                "Events injected: 1"
+            } else if cmd == "uiautomator dump /dev/tty" {
+                "<hierarchy></hierarchy>"
+            } else if cmd == "input keyevent 4" {
+                s.write_all(&packet(3, &[0])).await.unwrap();
+                return log;
+            } else {
+                panic!("unexpected command {cmd}")
+            };
+            s.write_all(&[packet(1, body.as_bytes()), packet(3, &[0])].concat())
+                .await
+                .unwrap();
+        }
+    });
+    let mut d = Device::new(addr, "test".into(), Mode::Shell);
+    timeout(Duration::from_secs(10), async {
+        for _ in 0..3 {
+            assert_eq!(d.launch("com.demo").await.unwrap()["settled"], true);
+        }
+        // End the scripted peer after the final polling interval.
+        d.key(&json!("back")).await.unwrap();
+        assert_eq!(
+            peer.await.unwrap(),
+            ["resolve", "start", "start", "monkey", "resolve", "start"]
+        );
+    })
+    .await
+    .unwrap();
+}
