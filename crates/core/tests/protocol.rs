@@ -151,6 +151,8 @@ async fn deadline_closes_stalled_connection() {
         .unwrap()
         .unwrap();
 }
+#[path = "protocol/device.rs"]
+mod device;
 #[path = "protocol/session.rs"]
 mod session;
 #[path = "protocol/transfer.rs"]

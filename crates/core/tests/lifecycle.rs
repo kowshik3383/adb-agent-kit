@@ -126,7 +126,36 @@ async fn cycle(l: &TcpListener, serial: &str, apk: bool, interrupt: bool) {
     peer.write_all(format!("OK {}\n{delta}", delta.len()).as_bytes())
         .await
         .unwrap();
-    if serial == "lost" {
+    if serial == "actions" {
+        expect(&mut peer, "tap 11 20\n").await;
+        peer.write_all(b"OK 0\n").await.unwrap();
+        for (changed, label) in [(0, "Start"), (1, "Done")] {
+            let mut line = Vec::new();
+            loop {
+                let b = peer.read_u8().await.unwrap();
+                if b == 10 {
+                    break;
+                }
+                line.push(b);
+            }
+            let line = String::from_utf8(line).unwrap();
+            let fields: Vec<_> = line.split(' ').collect();
+            assert_eq!(&fields[..2], ["settle", "25"]);
+            assert!((1..=2000).contains(&fields[2].parse::<u64>().unwrap()));
+            assert_eq!(fields[3], changed.to_string());
+            let reply = format!(
+                r#"idle
+<hierarchy><node text="{label}" bounds="[0,0][100,100]"/></hierarchy>"#
+            );
+            peer.write_all(format!("OK {}\n{reply}", reply.len()).as_bytes())
+                .await
+                .unwrap();
+        }
+        expect(&mut peer, "type b64:5p2x5Lqs\n").await;
+        peer.write_all(b"OK 0\n").await.unwrap();
+        expect(&mut peer, "quit\n").await;
+        peer.write_all(b"OK 0\n").await.unwrap();
+    } else if serial == "lost" {
         expect(&mut peer, "size\n").await;
         owner.shutdown().await.unwrap();
         peer.write_all(b"OK 3\n1x2").await.unwrap();
@@ -271,4 +300,37 @@ async fn read_tree(server: &OnDeviceServer) {
             "<hierarchy></hierarchy>"
         );
     }
+}
+
+#[tokio::test]
+async fn server_gesture_destination_events_and_unicode() {
+    use adb_agent_kit::device::{Device, Mode, TapOptions};
+    use serde_json::json;
+    let (l, addr) = endpoint().await;
+    let task = tokio::spawn(async move { cycle(&l, "actions", false, false).await });
+    let mut device = Device::new(addr, "actions".into(), Mode::Server);
+    timeout(LIMIT, async {
+        for _ in 0..2 {
+            assert_eq!(device.snapshot(false).await.unwrap().via, "server");
+        }
+        let result = device
+            .tap(
+                &json!({"x":10.5,"y":20}),
+                TapOptions {
+                    stable: Duration::from_millis(25),
+                    until: Some(json!("Done")),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(result["settled"], true);
+        assert_eq!(result["via"], "server");
+        assert_eq!(device.last().unwrap().items[0].text, "Done");
+        device.type_text("東京", None, false, false).await.unwrap();
+        device.close().await;
+        task.await.unwrap();
+    })
+    .await
+    .unwrap();
 }
