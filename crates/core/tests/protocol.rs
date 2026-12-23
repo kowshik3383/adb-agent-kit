@@ -151,3 +151,5 @@ async fn deadline_closes_stalled_connection() {
         .unwrap()
         .unwrap();
 }
+#[path = "protocol/session.rs"]
+mod session;

@@ -1,5 +1,7 @@
 //! ADB smart sockets. One deadline covers selection, dispatch and output.
+mod session;
 use serde::Serialize;
+pub use session::ShellSession;
 use std::{env, io, time::Duration};
 use thiserror::Error;
 use tokio::{
@@ -12,6 +14,8 @@ use tokio::{
 pub enum AdbError {
     #[error("adb: timed out")]
     Timeout,
+    #[error("{0}")]
+    Session(String),
     #[error("cannot connect to adb at {0}:{1}. Run adb start-server: {2}")]
     Connect(String, u16, #[source] io::Error),
     #[error("{0}")]
@@ -27,6 +31,7 @@ impl AdbError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Timeout => "TIMEOUT",
+            Self::Session(_) => "SHELL_SESSION_ERROR",
             Self::OutcomeUnknown(_) => "COMMAND_OUTCOME_UNKNOWN",
             _ => "ADB_ERROR",
         }
