@@ -153,3 +153,5 @@ async fn deadline_closes_stalled_connection() {
 }
 #[path = "protocol/session.rs"]
 mod session;
+#[path = "protocol/transfer.rs"]
+mod transfer;

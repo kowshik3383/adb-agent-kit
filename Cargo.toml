@@ -8,6 +8,6 @@ edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
-tokio = { version = "1", features = ["net", "io-util", "time", "macros", "rt", "sync"] }
+tokio = { version = "1", features = ["fs", "net", "io-util", "time", "macros", "rt", "sync"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"

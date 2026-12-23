@@ -268,3 +268,57 @@ async fn read_v2(socket: &mut TcpStream) -> Result<ShellOutput> {
         }
     }
 }
+
+mod transfer;
+pub use transfer::{PushResult, SERVER_JAR};
+
+impl AdbAddress {
+    async fn forward_command(&self, serial: &str, service: String, limit: Duration) -> Result<()> {
+        let mut dispatched = false;
+        let result = timeout(limit, async {
+            let host = if serial.is_empty() {
+                "host".to_owned()
+            } else {
+                format!("host-serial:{serial}")
+            };
+            let payload = encode(&format!("{host}:{service}"))?;
+            let mut socket = self.connect().await?;
+            dispatched = true;
+            send(&mut socket, &payload).await?;
+            if !serial.is_empty() {
+                status(&mut socket).await?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap_or(Err(AdbError::Timeout));
+        result.map_err(|e| {
+            if dispatched && !matches!(e, AdbError::Rejected(_)) {
+                AdbError::OutcomeUnknown(Box::new(e))
+            } else {
+                e
+            }
+        })
+    }
+
+    pub async fn forward(
+        &self,
+        serial: &str,
+        local: u16,
+        remote: u16,
+        no_rebind: bool,
+        limit: Duration,
+    ) -> Result<()> {
+        let mode = if no_rebind { "norebind:" } else { "" };
+        self.forward_command(
+            serial,
+            format!("forward:{mode}tcp:{local};tcp:{remote}"),
+            limit,
+        )
+        .await
+    }
+    pub async fn remove_forward(&self, serial: &str, local: u16, limit: Duration) -> Result<()> {
+        self.forward_command(serial, format!("killforward:tcp:{local}"), limit)
+            .await
+    }
+}
