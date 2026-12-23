@@ -216,7 +216,7 @@ pub enum SelectorError {
         "ambiguous selector {selector}: {count} matches ({sample}). Add index or use a unique id."
     )]
     Ambiguous {
-        selector: Value,
+        selector: Box<Value>,
         count: usize,
         sample: String,
         matches: Vec<Value>,
@@ -292,7 +292,7 @@ pub fn find_node<'a>(
             .map(|n| json!({"text":n.text,"id":n.id,"desc":n.desc,"at":{"x":n.cx,"y":n.cy}}))
             .collect();
         return Err(SelectorError::Ambiguous {
-            selector: sel.clone(),
+            selector: Box::new(sel.clone()),
             count: found.len(),
             sample,
             matches,
