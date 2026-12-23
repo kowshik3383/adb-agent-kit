@@ -1,0 +1,283 @@
+{
+  "a": {
+    "xml": "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"Log 2 activities\" resource-id=\"com.demo:id/log_btn\" class=\"android.widget.Button\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"true\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[100,1700][980,1900]\" /><node text=\"Tom &amp; Jerry > &quot;quotes&quot;&#10;line2\" resource-id=\"\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"\" resource-id=\"\" class=\"android.widget.ImageButton\" package=\"com.demo\" content-desc=\"Back\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"Log\" resource-id=\"\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"Same\" resource-id=\"a/row\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"false\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"Same\" resource-id=\"a/row\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"hidden\" resource-id=\"\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[-10,-10][-4,-4]\" /></hierarchy>UI hierchary dumped to: /dev/tty",
+    "snap": {
+      "items": [
+        {
+          "text": "Log 2 activities",
+          "desc": "",
+          "id": "com.demo:id/log_btn",
+          "cls": "android.widget.Button",
+          "pkg": "com.demo",
+          "clickable": true,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 100,
+            "y1": 1700,
+            "x2": 980,
+            "y2": 1900
+          },
+          "cx": 540,
+          "cy": 1800,
+          "ref": 0
+        },
+        {
+          "text": "Tom & Jerry > \"quotes\"\nline2",
+          "desc": "",
+          "id": "",
+          "cls": "android.widget.TextView",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 1
+        },
+        {
+          "text": "",
+          "desc": "Back",
+          "id": "",
+          "cls": "android.widget.ImageButton",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 2
+        },
+        {
+          "text": "Log",
+          "desc": "",
+          "id": "",
+          "cls": "android.widget.TextView",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 3
+        },
+        {
+          "text": "Same",
+          "desc": "",
+          "id": "a/row",
+          "cls": "android.widget.TextView",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": false,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 4
+        },
+        {
+          "text": "Same",
+          "desc": "",
+          "id": "a/row",
+          "cls": "android.widget.TextView",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 5
+        }
+      ],
+      "screen": {
+        "w": 1080,
+        "h": 2400
+      },
+      "app": "com.demo",
+      "hash": "86f40d3f08a5f9ae3d689dfa7af6a314f65a6672",
+      "text": "app: com.demo  screen: 1080x2400\n[0] button \"Log 2 activities\" #log_btn {tap} @540,1800\n[1] text \"Tom & Jerry > \\\"quotes\\\"\\nline2\" @540,1200\n[2] button \"Back\" @540,1200\n[3] text \"Log\" @540,1200\n[4] text \"Same\" #row {disabled} @540,1200\n[5] text \"Same\" #row @540,1200",
+      "via": "shell"
+    }
+  },
+  "b": {
+    "xml": "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"Save\" resource-id=\"com.demo:id/log_btn\" class=\"android.widget.Button\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"true\" clickable=\"true\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][9,9]\" /><node text=\"東京 🚀\" resource-id=\"\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"Another\" resource-id=\"a/row\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /><node text=\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" resource-id=\"\" class=\"android.widget.TextView\" package=\"com.demo\" content-desc=\"\" checkable=\"false\" checked=\"false\" clickable=\"false\" enabled=\"true\" scrollable=\"false\" focused=\"false\" bounds=\"[0,0][1080,2400]\" /></hierarchy>UI hierchary dumped to: /dev/tty",
+    "snap": {
+      "items": [
+        {
+          "text": "Save",
+          "desc": "",
+          "id": "com.demo:id/log_btn",
+          "cls": "android.widget.Button",
+          "pkg": "com.demo",
+          "clickable": true,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": true,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 9,
+            "y2": 9
+          },
+          "cx": 5,
+          "cy": 5,
+          "ref": 0
+        },
+        {
+          "text": "東京 🚀",
+          "desc": "",
+          "id": "",
+          "cls": "android.widget.TextView",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 1
+        },
+        {
+          "text": "Another",
+          "desc": "",
+          "id": "a/row",
+          "cls": "android.widget.TextView",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 2
+        },
+        {
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "desc": "",
+          "id": "",
+          "cls": "android.widget.TextView",
+          "pkg": "com.demo",
+          "clickable": false,
+          "enabled": true,
+          "scrollable": false,
+          "checkable": false,
+          "checked": false,
+          "focused": false,
+          "bounds": {
+            "x1": 0,
+            "y1": 0,
+            "x2": 1080,
+            "y2": 2400
+          },
+          "cx": 540,
+          "cy": 1200,
+          "ref": 3
+        }
+      ],
+      "screen": {
+        "w": 1080,
+        "h": 2400
+      },
+      "app": "com.demo",
+      "hash": "ad83d486606fa66b0c837d904d0c60a147427250",
+      "text": "app: com.demo  screen: 1080x2400\n[0] button \"Save\" #log_btn {tap,checked} @5,5\n[1] text \"東京 🚀\" @540,1200\n[2] text \"Another\" #row @540,1200\n[3] text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\" @540,1200",
+      "via": "shell"
+    }
+  },
+  "diff": {
+    "added": [
+      "[1] text \"東京 🚀\" @540,1200",
+      "[2] text \"Another\" #row @540,1200"
+    ],
+    "removed": [
+      "[1] text \"Tom & Jerry > \\\"quotes\\\"\\nline2\" @540,1200",
+      "[2] button \"Back\" @540,1200"
+    ],
+    "changed": [
+      {
+        "fields": [
+          "text",
+          "checked",
+          "bounds"
+        ],
+        "before": "[0] button \"Log 2 activities\" #log_btn {tap} @540,1800",
+        "after": "[0] button \"Save\" #log_btn {tap,checked} @5,5"
+      }
+    ],
+    "counts": {
+      "added": 3,
+      "removed": 5,
+      "changed": 1
+    },
+    "truncated": true,
+    "prevHash": "86f40d3f08a5f9ae3d689dfa7af6a314f65a6672",
+    "hash": "ad83d486606fa66b0c837d904d0c60a147427250",
+    "same": false
+  },
+  "formatted": "screen: +3 -5 ~1\n+ [1] text \"東京 🚀\" @540,1200\n+ [2] text \"Another\" #row @540,1200\n- [1] text \"Tom & Jerry > \\\"quotes\\\"\\nline2\" @540,1200\n- [2] button \"Back\" @540,1200\n~ [text,checked,bounds] [0] button \"Log 2 activities\" #log_btn {tap} @540,1800 -> @5,5\n… diff truncated"
+}
