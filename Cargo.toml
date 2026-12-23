@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/core"]
+resolver = "2"
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["net", "io-util", "time", "macros", "rt", "sync"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
