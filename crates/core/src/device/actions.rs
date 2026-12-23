@@ -307,11 +307,23 @@ impl Device {
         submit: bool,
         settle: bool,
     ) -> Result<Value> {
+        self.type_with_timeout(text, into, submit, settle, Duration::from_secs(5))
+            .await
+    }
+    pub(crate) async fn type_with_timeout(
+        &mut self,
+        text: &str,
+        into: Option<&Value>,
+        submit: bool,
+        settle: bool,
+        timeout: Duration,
+    ) -> Result<Value> {
         if let Some(sel) = into {
             self.tap(
                 sel,
                 TapOptions {
                     settle: false,
+                    timeout,
                     ..Default::default()
                 },
             )

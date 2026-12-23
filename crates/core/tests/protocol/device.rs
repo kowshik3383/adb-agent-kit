@@ -385,3 +385,46 @@ async fn accessible_label_skips_ocr_and_binary_capture_preserves_bytes() {
     );
     f.verify().await;
 }
+
+#[tokio::test]
+async fn batch_retries_only_reads_and_preserves_failure_screen() {
+    use adb_agent_kit::steps::{format_result, run_steps};
+    let f = Fake::start(vec![dump("Loading", true), dump("Ready", true)]).await;
+    let mut d = device(&f);
+    let steps = [
+        json!({"action":"assert_text","text":"ready","retries":2}),
+        json!({"action":"tap","text":"Ready","retries":1}),
+        json!({"action":"back"}),
+    ];
+    let result = run_steps(&mut d, &steps, true).await.unwrap();
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["results"].as_array().unwrap().len(), 2);
+    assert_eq!(result["results"][0]["ok"], true);
+    assert!(format_result(&result).contains("refusing retries on mutating action"));
+    assert!(result["screen"].as_str().unwrap().contains("Ready"));
+    f.verify().await;
+}
+#[tokio::test]
+async fn batch_continues_and_redacts_private_flow() {
+    use adb_agent_kit::steps::{format_result, run_steps};
+    let f = Fake::start(vec![
+        reply("shell,v2,raw:input text 'secret'", ""),
+        dump("secret", true),
+    ])
+    .await;
+    let mut d = device(&f);
+    let result = run_steps(
+        &mut d,
+        &[
+            json!({"action":"type","value":"secret"}),
+            json!({"action":"invalid"}),
+            json!({"action":"observe"}),
+        ],
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result["results"][2]["ok"], true);
+    assert!(!format_result(&result).contains("secret"));
+    f.verify().await;
+}

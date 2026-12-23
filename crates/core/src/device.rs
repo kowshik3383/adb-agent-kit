@@ -45,7 +45,7 @@ impl DeviceError {
         }
     }
 }
-fn invalid(message: &str) -> DeviceError {
+pub(crate) fn invalid(message: &str) -> DeviceError {
     DeviceError::Failure {
         code: "INVALID_ARGUMENT",
         message: message.into(),
@@ -74,7 +74,7 @@ pub enum Mode {
 pub struct Device {
     launch_cache: std::collections::HashMap<String, String>,
     addr: AdbAddress,
-    serial: String,
+    pub(crate) serial: String,
     mode: Mode,
     session: Option<ShellSession>,
     server: OnDeviceServer,
