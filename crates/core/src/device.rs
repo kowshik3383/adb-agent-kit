@@ -365,3 +365,5 @@ mod actions;
 pub use actions::{Gesture, TapOptions};
 mod controls;
 pub use controls::Controls;
+mod capture;
+pub use capture::{ImageFormat, Screenshot};

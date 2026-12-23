@@ -360,3 +360,28 @@ async fn launch_reuses_then_evicts_a_component_after_explicit_failure() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn accessible_label_skips_ocr_and_binary_capture_preserves_bytes() {
+    let png = b"\x89PNG\r\n\x1a\n\0\xff";
+    let f = Fake::start(vec![
+        dump("Continue", true),
+        vec![
+            ("host:transport:emu-5554", b"OKAY".to_vec()),
+            (
+                "shell,v2,raw:screencap -p",
+                [b"OKAY".to_vec(), packet(1, png), packet(3, &[0])].concat(),
+            ),
+        ],
+        reply("shell,v2,raw:screencap -p", "invalid"),
+    ])
+    .await;
+    let mut d = device(&f);
+    assert!(d.snapshot_with_ocr(false).await.unwrap().ocr.is_none());
+    assert_eq!(d.screenshot(&Default::default()).await.unwrap(), png);
+    assert_eq!(
+        d.screenshot(&Default::default()).await.unwrap_err().code(),
+        "ADB_ERROR"
+    );
+    f.verify().await;
+}

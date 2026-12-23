@@ -20,6 +20,8 @@ pub struct Snapshot {
     pub diff: Option<Option<Diff>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ocr: Option<crate::ocr::Ocr>,
 }
 impl Snapshot {
     pub fn parse(xml: &str, via: &'static str, start: Instant) -> Self {
@@ -78,6 +80,7 @@ impl Snapshot {
                 .as_millis(),
             diff: None,
             settled: None,
+            ocr: None,
         }
     }
 }
