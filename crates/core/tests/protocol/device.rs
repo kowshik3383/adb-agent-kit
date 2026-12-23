@@ -428,3 +428,205 @@ async fn batch_continues_and_redacts_private_flow() {
     assert!(!format_result(&result).contains("secret"));
     f.verify().await;
 }
+
+mod recording {
+    use super::*;
+    use adb_agent_kit::replay::{
+        format_replay, record_steps, replay_file, replay_steps, ReplayOptions,
+    };
+    use serde_json::Value;
+
+    fn ui(labels: &[(&str, &str)]) -> Vec<Exchange> {
+        let mut xml = String::from("<hierarchy><node bounds=\"[0,0][100,200]\"/>");
+        for (i, (text, id)) in labels.iter().enumerate() {
+            xml.push_str(&format!(
+                r#"<node text="{text}" resource-id="{id}" bounds="[{},20][{},50]"/>"#,
+                10 + 40 * i,
+                20 + 40 * i
+            ));
+        }
+        xml.push_str("</hierarchy>");
+        reply("shell,v2,raw:uiautomator dump /dev/tty", &xml)
+    }
+    fn recording() -> Value {
+        json!({"version":1,"screen":{"w":200,"h":400},"steps":[{"action":"tap","text":"Save","settle":false,"target":{"kind":"main","id":"old:id/save","text":"Save","at":{"x":30,"y":70}}}]})
+    }
+    fn coordinates() -> ReplayOptions {
+        ReplayOptions {
+            allow_coordinates: true,
+            ..Default::default()
+        }
+    }
+    #[tokio::test]
+    async fn record_target_then_heal_renamed_button() {
+        let old = || ui(&[("Save", "demo:id/save")]);
+        let new = || ui(&[("Submit", "demo:id/save")]);
+        let tap = || reply("shell,v2,raw:input tap 15 35", "");
+        let f = Fake::start(vec![old(), old(), tap(), new(), new(), tap()]).await;
+        let mut d = device(&f);
+        let rec = record_steps(
+            &mut d,
+            &[json!({"action":"tap","text":"Save","settle":false})],
+            None,
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(rec["version"], 1);
+        assert_eq!(rec["createdAt"].as_str().unwrap().len(), 24);
+        assert_eq!(
+            rec["steps"][0]["target"],
+            json!({"kind":"main","text":"Save","id":"demo:id/save","cls":"","desc":"","screen":{"w":100,"h":200},"at":{"x":15,"y":35}})
+        );
+        let result = replay_steps(&mut device(&f), &rec, &Default::default())
+            .await
+            .unwrap();
+        assert_eq!(result["ok"], true);
+        assert_eq!(
+            result["healed"][0]["selector"],
+            json!({"id":"demo:id/save"})
+        );
+        assert!(format_replay(&result).contains("step 1 via selector"));
+        f.verify().await;
+    }
+    #[tokio::test]
+    async fn coordinate_fallback_requires_opt_in_and_scales() {
+        let f = Fake::start(vec![
+            dump("Other", true),
+            dump("Other", true),
+            reply("shell,v2,raw:input tap 15 35", ""),
+        ])
+        .await;
+        let rec = recording();
+        let denied = replay_steps(&mut device(&f), &rec, &Default::default())
+            .await
+            .unwrap();
+        assert_eq!(denied["ok"], false);
+        let accepted = replay_steps(&mut device(&f), &rec, &coordinates())
+            .await
+            .unwrap();
+        assert_eq!(accepted["ok"], true);
+        assert_eq!(accepted["healed"][0]["at"], json!({"x":15,"y":35}));
+        f.verify().await;
+    }
+    #[tokio::test]
+    async fn ambiguous_target_needs_unique_evidence_even_with_coordinate_opt_in() {
+        let screen = || ui(&[("Save", "a"), ("Save", "b")]);
+        let f = Fake::start(vec![
+            screen(),
+            screen(),
+            screen(),
+            reply("shell,v2,raw:input tap 55 35", ""),
+        ])
+        .await;
+        let mut rec = recording();
+        rec["steps"][0]["target"]["id"] = json!("missing");
+        let first = replay_steps(&mut device(&f), &rec, &coordinates())
+            .await
+            .unwrap();
+        assert_eq!(first["results"][0]["code"], "AMBIGUOUS_SELECTOR");
+        rec["steps"][0]["target"]["id"] = json!("b");
+        let second = replay_steps(&mut device(&f), &rec, &coordinates())
+            .await
+            .unwrap();
+        assert_eq!(second["ok"], true);
+        assert_eq!(second["healed"][0]["selector"], json!({"id":"b"}));
+        f.verify().await;
+    }
+    #[tokio::test]
+    async fn failed_destination_wait_cannot_retry_tap() {
+        let f = Fake::start(vec![
+            dump("Save", true),
+            dump("Save", true),
+            reply("shell,v2,raw:input tap 15 35", ""),
+            dump("Save", true),
+        ])
+        .await;
+        let mut rec = recording();
+        rec["steps"][0]["settle"] = json!(true);
+        rec["steps"][0]["until"] = json!("Done");
+        rec["steps"][0]["settleTimeout"] = json!(0);
+        let result = replay_steps(&mut device(&f), &rec, &coordinates())
+            .await
+            .unwrap();
+        assert_eq!(result["ok"], false);
+        assert!(result["results"][0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("element not found"));
+        f.verify().await;
+    }
+    #[tokio::test]
+    async fn private_recording_roundtrip_and_preflight() {
+        let f = Fake::start(vec![
+            reply("shell,v2,raw:input text 'secret'", ""),
+            reply("shell,v2,raw:input text 'replacement'", ""),
+            dump("replacement", true),
+        ])
+        .await;
+        let mut d = device(&f);
+        let dir = std::env::temp_dir().join(format!("adbk-rec-{}", getrandom::u64().unwrap()));
+        let file = dir.join("flow.json");
+        let rec = json!({"steps":[{"action":"key","key":"back"},{"action":"type","value":"{{constructor}}"}]});
+        let e = replay_steps(&mut d, &rec, &Default::default())
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("missing replay variable"));
+        record_steps(
+            &mut d,
+            &[json!({"action":"type","value":"secret"})],
+            Some(&file),
+            false,
+        )
+        .await
+        .unwrap();
+        let raw = std::fs::read_to_string(&file).unwrap();
+        assert!(!raw.contains("secret"));
+        assert!(raw.contains("{{input1}}"));
+        assert!(!raw.contains("detail"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        assert!(replay_file(&mut d, &file, &Default::default())
+            .await
+            .is_err());
+        let result = replay_file(
+            &mut d,
+            &file,
+            &ReplayOptions {
+                vars: json!({"input1":"replacement"}),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["ok"], true);
+        assert!(!format_replay(&result).contains("replacement"));
+        std::fs::remove_dir_all(dir).unwrap();
+        f.verify().await;
+    }
+}
+
+#[tokio::test]
+async fn replay_recording_saved_by_node() {
+    use adb_agent_kit::replay::{replay_file, ReplayOptions};
+    let f = Fake::start(vec![
+        reply("shell,v2,raw:input text 'example'", ""),
+        dump("Done", true),
+    ])
+    .await;
+    let opts = ReplayOptions {
+        vars: json!({"input1":"example"}),
+        ..Default::default()
+    };
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/node-recording.json");
+    let result = replay_file(&mut device(&f), &path, &opts).await.unwrap();
+    assert_eq!(result["ok"], true);
+    f.verify().await;
+}

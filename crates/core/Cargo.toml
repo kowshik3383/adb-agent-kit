@@ -16,3 +16,4 @@ serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
 sha1 = "0.10"
 libc = "0.2"
+time = { version = "0.3", features = ["formatting", "macros"] }
