@@ -1,6 +1,7 @@
 //! Both the host lease and the device shell must remain alive while serving.
 use super::{read, request, AdbAddress, AdbError, Result};
 use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{io, time::Duration};
 use tokio::{
     io::AsyncWriteExt,
@@ -37,6 +38,7 @@ pub struct Ownership {
     _lease: TcpListener,
     stream: TcpStream,
     marker: String,
+    lost: AtomicBool,
 }
 impl Ownership {
     pub async fn acquire(addr: &AdbAddress, serial: &str, reconnecting: bool) -> Result<Self> {
@@ -60,6 +62,7 @@ impl Ownership {
                         _lease: lease,
                         stream,
                         marker,
+                        lost: AtomicBool::new(false),
                     })
                 }
                 Err(e @ AdbError::Busy(_)) if reconnecting => {
@@ -76,7 +79,14 @@ impl Ownership {
         &self.marker
     }
     pub fn active(&self) -> bool {
-        matches!(self.stream.try_read(&mut [0]),Err(e) if e.kind()==io::ErrorKind::WouldBlock)
+        if self.lost.load(Ordering::Relaxed) {
+            return false;
+        }
+        if matches!(self.stream.try_read(&mut [0]), Err(e) if e.kind()==io::ErrorKind::WouldBlock) {
+            return true;
+        }
+        self.lost.store(true, Ordering::Relaxed);
+        false
     }
     pub async fn release(mut self) -> Result<()> {
         if !self.active() {

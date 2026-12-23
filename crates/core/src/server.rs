@@ -120,3 +120,5 @@ impl Channel {
         Ok(body)
     }
 }
+mod lifecycle;
+pub use lifecycle::{Backend, OnDeviceServer, Recovery};
