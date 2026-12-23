@@ -15,6 +15,8 @@ pub enum AdbError {
     #[error("adb: timed out")]
     Timeout,
     #[error("{0}")]
+    Busy(&'static str),
+    #[error("{0}")]
     Session(String),
     #[error("cannot connect to adb at {0}:{1}. Run adb start-server: {2}")]
     Connect(String, u16, #[source] io::Error),
@@ -31,6 +33,7 @@ impl AdbError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Timeout => "TIMEOUT",
+            Self::Busy(_) => "SERVER_BUSY",
             Self::Session(_) => "SHELL_SESSION_ERROR",
             Self::OutcomeUnknown(_) => "COMMAND_OUTCOME_UNKNOWN",
             _ => "ADB_ERROR",
@@ -322,3 +325,4 @@ impl AdbAddress {
             .await
     }
 }
+pub mod ownership;
