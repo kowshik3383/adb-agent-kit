@@ -33,6 +33,7 @@ impl Default for Recovery {
 }
 #[derive(Default)]
 struct State {
+    tree: super::tree::Tree,
     owner: Option<Ownership>,
     channel: Option<Channel>,
     forward: Option<u16>,
@@ -193,6 +194,7 @@ impl OnDeviceServer {
     }
 
     async fn release(&self, state: &mut State) {
+        state.tree = Default::default();
         state.channel = None;
         if let Some(port) = state.forward.take() {
             let _ = self.addr.remove_forward(&self.serial, port, CONNECT).await;
@@ -240,8 +242,23 @@ impl OnDeviceServer {
 
     pub async fn command(&self, line: &str, limit: Duration) -> Result<Vec<u8>> {
         let mut state = self.state.lock().await;
-        if let Err(e) = state.guard() {
+        self.exchange(&mut state, line, limit).await
+    }
+
+    pub async fn snapshot_xml(&self) -> Result<String> {
+        let mut state = self.state.lock().await;
+        let request = format!("snap {}", state.tree.revision);
+        let body = self.exchange(&mut state, &request, COMMAND).await?;
+        let xml = state.tree.update(&body);
+        if xml.is_err() {
             self.release(&mut state).await;
+        }
+        xml
+    }
+
+    async fn exchange(&self, state: &mut State, line: &str, limit: Duration) -> Result<Vec<u8>> {
+        if let Err(e) = state.guard() {
+            self.release(state).await;
             return Err(e);
         }
         let channel = state
@@ -250,7 +267,7 @@ impl OnDeviceServer {
             .ok_or_else(|| error("on-device server is not connected"))?;
         let result = channel.command(line, limit).await;
         if result.is_err() {
-            self.release(&mut state).await;
+            self.release(state).await;
         }
         result
     }

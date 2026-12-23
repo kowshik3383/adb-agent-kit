@@ -116,6 +116,16 @@ async fn cycle(l: &TcpListener, serial: &str, apk: bool, interrupt: bool) {
     peer.write_all(b"READY\n").await.unwrap();
     expect(&mut peer, "ping\n").await;
     peer.write_all(b"OK 4\npong").await.unwrap();
+    expect(&mut peer, "snap 0\n").await;
+    let frame = "tree 1 0 0\n<hierarchy></hierarchy>";
+    peer.write_all(format!("OK {}\n{frame}", frame.len()).as_bytes())
+        .await
+        .unwrap();
+    expect(&mut peer, "snap 1\n").await;
+    let delta = "tree 2 23 0\n";
+    peer.write_all(format!("OK {}\n{delta}", delta.len()).as_bytes())
+        .await
+        .unwrap();
     if serial == "lost" {
         expect(&mut peer, "size\n").await;
         owner.shutdown().await.unwrap();
@@ -165,6 +175,7 @@ async fn shared_startup_interrupted_action_recovery_and_graceful_close() {
         timeout(Duration::from_secs(12), async {
             let (a, b) = tokio::join!(server.ensure(), server.ensure());
             a.unwrap();
+            read_tree(&server).await;
             b.unwrap();
             assert_eq!(
                 server.command("tap 1 2", LIMIT).await.unwrap_err().code(),
@@ -172,6 +183,7 @@ async fn shared_startup_interrupted_action_recovery_and_graceful_close() {
             );
             assert!(server.command("tap 3 4", LIMIT).await.is_err());
             server.ensure().await.unwrap();
+            read_tree(&server).await;
             assert_eq!(server.command("size", LIMIT).await.unwrap(), b"1x2");
             server.close().await;
             server.close().await;
@@ -238,6 +250,7 @@ async fn lost_lease_blocks_mutation_and_orphan_cleanup() {
     let server = OnDeviceServer::new(addr, "lost", Backend::Server, Recovery::default());
     timeout(LIMIT, async {
         server.ensure().await.unwrap();
+        read_tree(&server).await;
         assert_eq!(server.command("size", LIMIT).await.unwrap(), b"1x2");
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(server
@@ -250,4 +263,12 @@ async fn lost_lease_blocks_mutation_and_orphan_cleanup() {
     })
     .await
     .unwrap();
+}
+async fn read_tree(server: &OnDeviceServer) {
+    for _ in 0..2 {
+        assert_eq!(
+            server.snapshot_xml().await.unwrap(),
+            "<hierarchy></hierarchy>"
+        );
+    }
 }
