@@ -46,19 +46,6 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            set -euo pipefail
-            adb wait-for-device
-            ./target/release/adb-agent devices
-            ./target/release/adb-agent info --serial emulator-5554
-            cat <<'EOF' > /tmp/rust-smoke.json
-            [
-              { "action": "launch", "package": "com.android.settings" },
-              { "action": "observe" }
-            ]
-            EOF
-            ./target/release/adb-agent run /tmp/rust-smoke.json --serial emulator-5554 --json
-            printf '%s\n' \
-              '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
-              '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_devices","arguments":{}}}' \
-              '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"snapshot","arguments":{"serial":"emulator-5554"}}}' \
-              | ./target/release/adb-agent-mcp
+            adb wait-for-device && ./target/release/adb-agent devices && ./target/release/adb-agent info --serial emulator-5554
+            printf '%s\n' '[{"action":"launch","package":"com.android.settings"},{"action":"observe"}]' > /tmp/rust-smoke.json && ./target/release/adb-agent run /tmp/rust-smoke.json --serial emulator-5554 --json
+            printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_devices","arguments":{}}}' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"snapshot","arguments":{"serial":"emulator-5554"}}}' | ./target/release/adb-agent-mcp
