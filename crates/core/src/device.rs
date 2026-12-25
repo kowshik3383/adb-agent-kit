@@ -162,6 +162,61 @@ impl Device {
     pub fn has_server(&self) -> bool {
         self.ready
     }
+    pub async fn device_info(&mut self) -> Result<Value> {
+        let out = self
+            .run(
+                "getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; wm size",
+                Duration::from_secs(15),
+            )
+            .await?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = text
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut screen = Value::Null;
+        for line in &lines {
+            if let Some((w_str, h_str)) = line
+                .split_whitespace()
+                .last()
+                .and_then(|tok| tok.split_once('x'))
+            {
+                if let (Ok(w), Ok(h)) = (w_str.parse::<u32>(), h_str.parse::<u32>()) {
+                    screen = serde_json::json!({ "w": w, "h": h });
+                }
+            }
+        }
+        let sdk = lines
+            .get(3)
+            .and_then(|s| s.parse::<u32>().ok())
+            .map(Value::from)
+            .unwrap_or(Value::Null);
+        let backend = if self.ready { "server" } else { "shell" };
+        let server_mode = if self.ready {
+            Value::String(
+                if self.mode == Mode::Instrumentation {
+                    "instrumentation"
+                } else {
+                    "uiautomator"
+                }
+                .to_owned(),
+            )
+        } else {
+            Value::Null
+        };
+        Ok(serde_json::json!({
+            "serial": self.serial,
+            "manufacturer": lines.first().copied().unwrap_or(""),
+            "model": lines.get(1).copied().unwrap_or(""),
+            "android": lines.get(2).copied().unwrap_or(""),
+            "sdk": sdk,
+            "screen": screen,
+            "backend": backend,
+            "persistent": self.session.is_some(),
+            "serverMode": server_mode,
+        }))
+    }
     pub fn last(&self) -> Option<&Snapshot> {
         self.last.as_ref()
     }

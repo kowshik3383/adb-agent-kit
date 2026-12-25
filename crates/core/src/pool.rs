@@ -257,7 +257,7 @@ impl<D: PoolDevice> DevicePool<D> {
                         let Some(serial) = next else {
                             return;
                         };
-                        let outcome = match self.run(Some(&serial), |dev| f(dev)).await {
+                        let outcome = match self.run(Some(&serial), f).await {
                             Ok(v) => RunOutcome::Ok(v),
                             Err(e) => RunOutcome::Err(e),
                         };
