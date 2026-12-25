@@ -16,7 +16,7 @@ async fn ios_is_explicit_stub_and_unknown_platform_errors() {
     assert!(matches!(err, PlatformError::Unsupported(_)));
     assert!(err.to_string().contains("iOS is not implemented yet"));
 
-    let addr = AdbAddress::parse("127.0.0.1", 5037);
+    let addr = AdbAddress::from_env().unwrap();
     let err2 = create_platform("ios", addr.clone(), None, Mode::Auto)
         .await
         .err()
