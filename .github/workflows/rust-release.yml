@@ -1,0 +1,65 @@
+name: rust-release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [port/rust-host]
+    paths:
+      - ".github/workflows/rust-release.yml"
+      - "Cargo.toml"
+      - "crates/**"
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: ""
+            archive: tar.gz
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            ext: ""
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: ".exe"
+            archive: zip
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binaries
+        run: cargo build --release --target ${{ matrix.target }} -p adb-agent-cli -p adb-agent-mcp
+      - name: Package binaries
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/adb-agent${{ matrix.ext }}" dist/
+          cp "target/${{ matrix.target }}/release/adb-agent-mcp${{ matrix.ext }}" dist/
+          cp README.md LICENSE dist/
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            7z a "adb-agent-kit-${{ matrix.target }}.zip" ./dist/*
+          else
+            tar -czf "adb-agent-kit-${{ matrix.target }}.tar.gz" -C dist .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adb-agent-kit-${{ matrix.target }}
+          path: adb-agent-kit-${{ matrix.target }}.*
+      - name: Attach to GitHub Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: adb-agent-kit-${{ matrix.target }}.*

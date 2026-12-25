@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-23T13:18:03.559Z",
+  "serial": "emu-5554",
+  "screen": null,
+  "steps": [
+    {
+      "action": "type",
+      "value": "{{input1}}",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

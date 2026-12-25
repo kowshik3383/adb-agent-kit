@@ -8,3 +8,4 @@ android-server/serverclasses/
 android-server/stubclasses/
 android-server/dex/
 /coverage.info
+target/
