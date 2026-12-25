@@ -1,0 +1,64 @@
+name: rust-emulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [port/rust-host]
+    paths:
+      - ".github/workflows/rust-emulator.yml"
+      - "Cargo.toml"
+      - "crates/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Rust CLI and MCP binaries
+        run: cargo build --release -p adb-agent-cli -p adb-agent-mcp
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          log-accepted-android-sdk-licenses: false
+      - name: Run Rust CLI & MCP smoke on API 34 emulator
+        env:
+          ANDROID_SERIAL: emulator-5554
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            ./target/release/adb-agent devices
+            ./target/release/adb-agent info --serial emulator-5554
+            cat <<'EOF' > /tmp/rust-smoke.json
+            [
+              { "action": "launch", "package": "com.android.settings" },
+              { "action": "observe" }
+            ]
+            EOF
+            ./target/release/adb-agent run /tmp/rust-smoke.json --serial emulator-5554 --json
+            printf '%s\n' \
+              '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+              '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_devices","arguments":{}}}' \
+              '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"snapshot","arguments":{"serial":"emulator-5554"}}}' \
+              | ./target/release/adb-agent-mcp
