@@ -1,0 +1,20 @@
+[package]
+name = "adb-agent-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "adb_agent_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "adb-agent-mcp"
+path = "src/main.rs"
+
+[dependencies]
+adb-agent-kit = { path = "../core" }
+base64 = "0.22"
+serde = { workspace = true }
+serde_json = "1"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time"] }
