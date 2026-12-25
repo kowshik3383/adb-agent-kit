@@ -48,3 +48,11 @@ device information and snapshots. Calls to other tools are rejected before
 device access. Snapshot text may contain sensitive data. Backend setup can
 still deploy a server, and separately enabled OCR can capture screen pixels.
 This setting restricts the MCP tool surface only.
+
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), using a certificate by SignPath Foundation.
+
+- **Committers and reviewers:** Repository maintainer (`kowshik3383`)
+- **Approvers:** Repository maintainer (`kowshik3383`)
+- **Build provenance:** Signed Windows release binaries are built exclusively on GitHub-hosted runners from `main` via `.github/workflows/rust-release.yml`.
