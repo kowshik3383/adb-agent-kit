@@ -156,6 +156,12 @@ impl Device {
             ready: false,
         }
     }
+    pub fn serial(&self) -> &str {
+        &self.serial
+    }
+    pub fn has_server(&self) -> bool {
+        self.ready
+    }
     pub fn last(&self) -> Option<&Snapshot> {
         self.last.as_ref()
     }
