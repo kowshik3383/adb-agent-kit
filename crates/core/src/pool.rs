@@ -314,7 +314,11 @@ impl DevicePool<Device> {
         F: Fn(String) -> Fut + Send + Sync,
         Fut: Future<Output = Result<Device, DeviceError>> + Send,
     {
-        Self::connect_generic(serials, concurrency, connector).await
+        let connector = &connector;
+        Self::connect_generic(serials, concurrency, |serial| async move {
+            connector(serial).await.map_err(PoolError::from)
+        })
+        .await
     }
 
     pub async fn connect(
@@ -325,7 +329,11 @@ impl DevicePool<Device> {
     ) -> Result<Self, PoolError> {
         Self::connect_generic(serials, concurrency, move |serial| {
             let addr = addr.clone();
-            async move { Device::connect(addr, Some(&serial), mode).await }
+            async move {
+                Device::connect(addr, Some(&serial), mode)
+                    .await
+                    .map_err(PoolError::from)
+            }
         })
         .await
     }
