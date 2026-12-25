@@ -83,10 +83,26 @@ jobs:
           else
             tar -czf "adb-agent-kit-${{ matrix.target }}.tar.gz" -C dist .
           fi
-      - uses: actions/upload-artifact@v4
+      - id: upload-artifact
+        uses: actions/upload-artifact@v4
         with:
           name: adb-agent-kit-${{ matrix.target }}
           path: adb-agent-kit-${{ matrix.target }}.*
+      - name: Sign Windows archive (SignPath OSS)
+        if: matrix.os == 'windows-latest' && vars.WINDOWS_SIGNING == 'signpath'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-artifact.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ./signed-output
+      - name: Use signed Windows archive
+        if: matrix.os == 'windows-latest' && vars.WINDOWS_SIGNING == 'signpath'
+        shell: bash
+        run: cp ./signed-output/*.zip "adb-agent-kit-${{ matrix.target }}.zip"
       - name: Attach to GitHub Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
