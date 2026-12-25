@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 pub mod schema;
 
 use adb_agent_kit::{
