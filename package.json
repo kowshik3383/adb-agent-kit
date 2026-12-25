@@ -1,44 +1,15 @@
 {
   "name": "adb-agent-kit",
   "version": "0.4.0",
-  "description": "Fast, human-like Android UI testing over ADB for AI agents and scripts. Zero dependencies. Persistent shell + optional on-device UiAutomator server, MCP and JS APIs.",
+  "description": "Fast, human-like Android UI testing over ADB for AI agents and scripts. Native Rust binaries with a zero-dependency npx wrapper.",
   "type": "module",
-  "main": "src/index.js",
-  "types": "./types/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./types/index.d.ts",
-      "default": "./src/index.js"
-    },
-    "./mcp": "./src/mcp.js",
-    "./platform": "./src/platform.js",
-    "./metrics": "./src/metrics.js",
-    "./replay": "./src/replay.js",
-    "./pool": "./src/pool.js",
-    "./reporter": "./src/reporter.js"
-  },
   "bin": {
     "adb-agent": "bin/adb-agent.js",
     "adb-agent-mcp": "bin/adb-agent-mcp.js"
   },
   "files": [
-    "src",
-    "types",
     "bin",
-    "assets",
-    "bench/bench.js",
-    "bench/bench-before.json",
-    "bench/bench-after.json",
-    "android-server/src",
-    "android-server/instrumentation",
-    "android-server/stubs",
-    "android-server/build.ps1",
-    "android-server/build.sh",
     "README.md",
-    "ROADMAP.md",
-    "SECURITY.md",
-    "docs/compatibility.md",
-    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
@@ -53,11 +24,7 @@
     "url": "https://github.com/kowshik3383/adb-agent-kit/issues"
   },
   "scripts": {
-    "test": "node --test",
-    "coverage": "node --experimental-test-coverage --test-coverage-include=src/**/*.js --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.info",
-    "bench": "node bench/bench.js",
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "test": "node --test test/wrapper.test.js",
     "check:package": "node ci/package.mjs"
   },
   "keywords": [
@@ -70,13 +37,5 @@
     "uiautomator",
     "self-healing"
   ],
-  "license": "MIT",
-  "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "@types/node": "^18.19.130",
-    "eslint": "^9.39.5",
-    "globals": "^16.5.0",
-    "js-tiktoken": "1.0.21",
-    "typescript": "^5.9.3"
-  }
+  "license": "MIT"
 }

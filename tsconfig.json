@@ -1,9 +1,0 @@
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "strict": true,
-    "types": ["node"]
-  },
-  "include": ["ci/consumer.ts"]
-}
